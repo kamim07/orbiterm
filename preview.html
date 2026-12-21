@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbiterm · 背景プレビュー</title>
+<style>
+*{box-sizing:border-box}
+body{background:#080d19;color:#dce7ff;font:16px system-ui;margin:7vh auto;padding:0 5vw;max-width:1170px}
+h1{font-weight:500;letter-spacing:-1px} small{font:13px monospace;color:#88baca;letter-spacing:2px}
+section{border:1px solid #303951;border-radius:13px;overflow:hidden;background:#0c0c0c}
+header{padding:12px 22px;background:#192032;color:#a8b2c8;font:14px Consolas,monospace}
+main{aspect-ratio:16/9;position:relative;isolation:isolate;padding:4%;font:clamp(12px,1.6vw,18px)/1.8 Consolas,monospace}
+img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:right;z-index:-1;opacity:.46}
+b,output{color:#7ae2cd}i{color:#9cabcc;font-style:normal}
+footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:24px 0}
+button,code{background:#182036;border:1px solid #344263;border-radius:8px;color:inherit;padding:10px 16px;font:15px Consolas,monospace}
+button{cursor:pointer}button[aria-pressed=true]{color:#091228;background:#91e6d7}
+input{accent-color:#91e6d7;vertical-align:middle}
+</style>
+<h1>Orbiterm　<small>WINDOWS TERMINAL / PREVIEW</small></h1>
+<section><header>＋　 PowerShell</header>
+<main><img id="sky" src="orbit.png" alt="">
+<b>❯</b> npm test<br><br>
+<b>✓</b> launch sequence<br><b>✓</b> gravity assist<br><b>✓</b> return to Earth<br><br>
+<i>3 tests passed</i><br><br>
+<b>❯</b> ▏
+</main></section>
+<footer>
+<button id="drift">漂流 Drift</button><button id="focusMode">静止 Focus</button>
+<label>不透明度 <input id="level" type="range" min="0" max="100" value="46"></label><output id="pct"></output>
+</footer>
+<p>表示はイメージです。適用するにはプロジェクト内で次のコマンドを実行します。</p>
+<code id="cmd"></code>
+<script>
+let mode
+function update(){
+  sky.style.opacity=level.value/100
+  pct.textContent=level.value+'%'
+  cmd.textContent='node orbit.js '+mode+' '+level.value/100
+}
+function selectMode(animated){
+  mode=animated?'drift':'focus'
+  sky.src=animated?'orbit.gif':'orbit.png'
+  drift.setAttribute('aria-pressed',animated)
+  focusMode.setAttribute('aria-pressed',!animated)
+  level.value=animated?46:26
+  update()
+}
+drift.onclick=()=>selectMode(true)
+focusMode.onclick=()=>selectMode(false)
+level.oninput=update
+selectMode(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+</script>
+</html>
