@@ -67,6 +67,30 @@ test('direct PowerShell Git commands only',{skip:process.platform!=='win32'},()=
   const out=require('node:child_process').execFileSync('powershell.exe',['-NonInteractive','-NoProfile','-Command',cmd],{encoding:'utf8'})
   assert.deepEqual(out.trim().split(/\r?\n/),['commit','push'])
 })
+test('Prompt.ps1 keeps the BOM required by Windows PowerShell 5.1',()=>{
+  assert.deepEqual([...fs.readFileSync(path.join(__dirname,'Prompt.ps1')).subarray(0,3)],[0xef,0xbb,0xbf])
+})
+test('hints explain known PowerShell errors and ignore others',{skip:process.platform!=='win32'},()=>{
+  const src=path.join(__dirname,'Prompt.ps1').replaceAll("'","''")
+  const cases=[
+    ['orbiterm-no-such-command','「orbiterm-no-such-command」'],
+    ['Get-Item .\\orbiterm-no-such-file -ErrorAction Stop','ファイルかフォルダ'],
+    ['Get-Date -NoSuchOption','そのオプション'],
+    ['Set-Location a b c','引数が多すぎる'],
+    ['Get-Date -Year','値が抜けている'],
+    ['echo a && echo b','&&'],
+    ['$n=$null; $n.Foo()','$null'],
+    ['if (1) {','} が足りない'],
+    ["throw 'custom'",'none'],
+  ]
+  const list=cases.map(([code])=>"'"+code.replaceAll("'","''")+"'").join(',')
+  const cmd="[Console]::OutputEncoding=[Text.Encoding]::UTF8; . '"+src+"'; @("+list+") | ForEach-Object { "+
+    "try { Invoke-Expression $_ | Out-Null; 'no error' } catch { $h=Get-OrbitermHint $_; if ($h) { $h[0] } else { 'none' } } }"
+  const out=require('node:child_process').execFileSync('powershell.exe',['-NonInteractive','-NoProfile','-Command',cmd],{encoding:'utf8'})
+  const lines=out.trim().split(/\r?\n/)
+  assert.equal(lines.length,cases.length,out)
+  cases.forEach(([code,text],i)=>assert.ok(lines[i].includes(text),code+' -> '+lines[i]))
+})
 test('sprite strips are complete and no history files are created',t=>{
   const dir=path.dirname(setup(t,'{}'))
   for(const key of ['commit',...Array.from({length:15},(_,i)=>i)]){

@@ -61,7 +61,7 @@ node orbit.js preview
 | `orbiterm next` / `orbiterm prev` | 次 / 前の背景 |
 | `orbiterm opacity 0.4` | 今の背景の不透明度だけを40%に変更 |
 | `orbiterm events` / `orbiterm demo 11` | 演出番号一覧 / ブラックホールを試す |
-| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出を停止 / 再開 |
+| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出とエラー解説を停止 / 再開 |
 | `orbiterm quiet` | 静音設定を確認 |
 
 静音設定は端末を閉じても保持します。背景も止めるには `orbiterm focus` を使います。通常の Git やテスト実行には影響しません。
@@ -80,7 +80,7 @@ node orbit.js preview
 - `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。push の引数は Git に直接渡ります。
 - `list --json` でモード一覧、`status --json` で設定と復元データの有無を取得できます。`status --profile "名前"` は明示的に指定された値だけを表示します。継承中は `before` が空の場合があります。
 - `--settings "C:\path\to\settings.json"` で対象を変更できます。設定には `profiles.defaults` が必要です。設定の変更・照会では `--json` を付けると成功時は標準出力、エラー時は標準エラーにJSONを返します。
-- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出とエラー解説を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
 
 ## Git でドット絵のアニメーションを再生する
 
@@ -122,6 +122,23 @@ Windows Terminal の PowerShell 用です。展開先で一度だけ次のコマ
 | 宇宙猫 | 現地時刻の0時以上5時未満のみ3% |
 
 15種類目の Bug hunter はテスト成功時の演出です。演出画像は `python effects.py` で再生成できます。
+
+## エラーを猫が説明する
+
+`orbiterm auto on` を有効にした PowerShell では、よくあるエラーの直後に意味と直し方を日本語で表示します。
+
+```
+PS C:\dev> gti status
+（PowerShell のエラー文）
+
+ /\_/\   「gti」というコマンドが見つからないニャ
+( o.o )  直し方: つづりを確認。合っていればインストールと PATH を確認
+```
+
+- コマンドやファイルが見つからない、オプションの間違い、`&&` の使用、閉じ忘れ、権限不足など、内蔵の表にある PowerShell のエラーだけを説明します。表にないエラーでは何も表示しません。
+- git や npm などの外部コマンドが出すエラーは対象外です。`prompt` からはエラー本文を読めないためです。
+- プロンプトに戻ったときに直前のエラーの種類を確認します。AI や通信は使わず、エラーの内容を送信も保存もしません。
+- 以前のバージョンから更新した場合は、もう一度 `orbiterm auto on` を実行して新しいタブを開きます。
 
 ## 軽量化
 
