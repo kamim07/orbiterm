@@ -2,11 +2,11 @@
 
 宇宙飛行士や宇宙猫と一緒にコードを書くための Windows Terminal 背景ツール。
 
-![細かな光の点で描いた宇宙飛行士と環のある惑星](dots.gif)
+![初代の宇宙飛行士と環のある惑星](classic.gif)
 
 入力が始まる左側の星を暗くし、宇宙飛行士の動きを右側に寄せました。右上に流れ星が現れたら、宇宙飛行士の手元に注目してみてください。
 
-約14秒で一周する GIF です。背景の描画は Windows Terminal に任せるため、常駐プロセスやキー入力の監視はありません。以前のバージョンを使っている場合は、`git pull` のあとに `node orbit.js dots` で新しい背景を試せます。
+約14秒で一周する GIF です。背景の描画は Windows Terminal に任せるため、常駐プロセスやキー入力の監視はありません。以前のバージョンを使っている場合は、`git pull` のあとに `node orbit.js classic` で新しい背景を試せます。
 
 ## キャラクターを選ぶ
 
@@ -21,7 +21,7 @@
 
 Windows Terminal 安定版（Microsoft Store 版）と Node.js 18 以上を使います。ダーク配色を想定しています。
 
-[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.2.0/orbiterm-0.2.0-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd preview` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
+[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.2.1/orbiterm-0.2.1-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd preview` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
 
 Git から使う場合は次の手順で準備します。
 
@@ -36,12 +36,13 @@ node orbit.js preview
 
 | コマンド | 動作 |
 | --- | --- |
+| `node orbit.js classic` | 初代の宇宙飛行士。960×540、120コマ、46% |
 | `node orbit.js dots` | 細かな点で描く星空。1280×720、60コマ、65% |
 | `node orbit.js smooth` | Dots の各コマの間に新たなポーズを入れた120コマ版 |
 | `node orbit.js cat` | 流れ星にじゃれる宇宙猫 |
 | `node orbit.js rover` | 鉱石を調べる探査ロボ |
 | `node orbit.js ufo` | 小包をビームで引き上げるUFO |
-| `node orbit.js random` | 上の5種類から現在の背景を除いて1つ選択 |
+| `node orbit.js random` | 上の6種類から現在の背景を除いて1つ選択 |
 | `node orbit.js drift` | 滑らかなドット絵。480×270、120コマ、46% |
 | `node orbit.js lite` | 小さな画面向け。128×72、24コマ、46% |
 | `node orbit.js focus` | 静止画、26% |
@@ -60,7 +61,7 @@ node orbit.js preview
 | `orbiterm next` / `orbiterm prev` | 次 / 前の背景 |
 | `orbiterm opacity 0.4` | 今の背景の不透明度だけを40%に変更 |
 | `orbiterm events` / `orbiterm demo 11` | 演出番号一覧 / ブラックホールを試す |
-| `orbiterm quiet on` / `orbiterm quiet off` | push・test の演出と記録を停止 / 再開 |
+| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出と記録を停止 / 再開 |
 | `orbiterm quiet` | 静音設定を確認 |
 
 静音設定は端末を閉じても保持します。背景も止めるには `orbiterm focus` を使います。通常の Git やテスト実行には影響しません。
@@ -79,7 +80,11 @@ node orbit.js preview
 - `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。push の引数は Git に直接渡ります。
 - `list --json` でモード一覧、`status --json` で設定と復元データの有無を取得できます。`status --profile "名前"` は明示的に指定された値だけを表示します。継承中は `before` が空の場合があります。
 - `--settings "C:\path\to\settings.json"` で対象を変更できます。設定には `profiles.defaults` が必要です。設定の変更・照会では `--json` を付けると成功時は標準出力、エラー時は標準エラーにJSONを返します。
-- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する push・test の演出と図鑑・惑星の記録を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出と図鑑・惑星の記録を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+
+## commit の小さな星
+
+`orbiterm demo commit` で星だけを試せます。`orbiterm commit -m "メッセージ"` は実際に Git へコミットします。成功したら約0.18秒だけ星が光り、消えます。図鑑や惑星の記録は増えません。通常の `git commit` や Git フックに変更はありません。
 
 ## push で宇宙図鑑を集める
 
@@ -118,7 +123,7 @@ node orbit.js test      # node --test が成功すると隕石を撃破
 
 Dots は [Kurage Aquarium](https://github.com/Hosi121/kurage-aquarium) の点描表現を参考にしたオリジナルの宇宙風景です。4ピクセル間隔で光を置き、動いた範囲の差分だけを記録します。14.4秒で一周し、240ミリ秒ごとに更新します。大きな画面で輪郭を見たいときにおすすめです。
 
-同梱のファイルは Dots が148,597バイト、Smooth が221,843バイト、Drift が83,523バイト、Lite が2,833バイト、Focus が11,141バイトです。キャラクター3種は各約103〜131 KiBで、Dots と同じ解像度と再生時間です。Lite は星の瞬きとケーブルの動きを省き、600ミリ秒ごとに更新します。拡大すると粗く見えます。ファイル容量と再生時のメモリ使用量は比例しません。
+同梱のファイルは Classic が225,353バイト、Dots が148,597バイト、Smooth が221,843バイト、Drift が83,523バイト、Lite が2,833バイト、Focus が11,141バイトです。キャラクター3種は各約103〜131 KiBで、Dots と同じ解像度と再生時間です。Lite は星の瞬きとケーブルの動きを省き、600ミリ秒ごとに更新します。拡大すると粗く見えます。ファイル容量と再生時のメモリ使用量は比例しません。
 
 同じ設定と画像をもう一度適用した場合は書き込みを省きます。push の出力はまとめて保持せず、そのまま端末に送ります。
 

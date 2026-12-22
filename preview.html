@@ -49,12 +49,13 @@ footer{margin-top:15px;line-height:1.6}
 <aside><label id="heading"></label></aside></article>
 <script>
 const scenes=[
+ ['classic','初代の星空','Classic',120,46],
  ['dots','宇宙飛行士','Astronaut',60,65],['smooth','宇宙飛行士 ⁺','Astronaut ⁺',120,65],
  ['cat','宇宙猫','Cosmic cat',60,65],['rover','探査ロボ','Survey bot',60,65],
  ['ufo','小さな配達員','UFO courier',60,65],['drift','宇宙遊泳','Drift',120,46],
  ['lite','ミニチュア','Lite',24,46],['focus','静かな星空','Focus',0,26]]
 const $=id=>document.getElementById(id)
-let jp=navigator.language.startsWith('ja'),index=matchMedia('(prefers-reduced-motion: reduce)').matches?7:0
+let jp=navigator.language.startsWith('ja'),index=matchMedia('(prefers-reduced-motion: reduce)').matches?scenes.length-1:0
 const level=$('level'), sky=$('sky'), copy=$('copy'), cmd=$('cmd')
 const buttons=scenes.map((_,i)=>{
  const b=document.createElement('button')
@@ -84,7 +85,7 @@ function choose(i){
  index=i
  const [mode,,,frames,value]=scenes[i]
  sky.src={drift:'orbit.gif',focus:'orbit.png'}[mode]??mode+'.gif'
- sky.style.imageRendering=i>=5?'pixelated':'auto'
+ sky.style.imageRendering=['classic','drift','lite','focus'].includes(mode)?'pixelated':'auto'
  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
  $('meta').textContent=mode+' · '+(frames?frames+' frames':'PNG')
  level.value=value

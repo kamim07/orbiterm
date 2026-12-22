@@ -5,7 +5,8 @@ const path = require('node:path')
 const run = require('./orbit')
 test('next, prev and opacity preserve the original image and other fields',t=>{
   const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif","font":{"size":14}}}}')
-  assert.equal(run(file,'next'),'dots')
+  assert.equal(run(file,'next'),'classic')
+  assert.equal(run(file,'status').before.backgroundImageOpacity,.46)
   assert.equal(run(file,'prev'),'focus')
   run(file,'opacity','0.31')
   const status=run(file,'status')
@@ -64,6 +65,31 @@ test('discoveries use two bytes and handle duplicates',t=>{
   assert.equal(list.filter(x=>x.includes('???')).length,13)
   assert.equal(discover(0),true)
   assert.match(run.atlas(null,dir)[10],/Black hole/)
+})
+test('spark stays on one line, clears itself and skips redirection',async()=>{
+  let trace=''
+  const out={columns:80,write:s=>trace+=s}
+  await run.spark(out)
+  assert.equal(trace,'')
+  if(process.env.TERM==='dumb') return
+  await run.spark({...out,isTTY:true})
+  assert.equal(trace.replace(/\x1b\[\d+m/g,''),'\r·\r✦\r·\r\x1b[K')
+})
+test('commit forwards arguments and exit status without decorating redirected output',t=>{
+  const cwd=path.dirname(setup(t,'{}'))
+  const {execFileSync,spawnSync}=require('node:child_process')
+  const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8'}).trim()
+  git('init','-b','main')
+  git('config','user.name','Test')
+  git('config','user.email','test@example.org')
+  git('add','settings.json')
+  const invoke=(...args)=>spawnSync(process.execPath,[require.resolve('./orbit'),'commit',...args],{cwd,encoding:'utf8'})
+  assert.equal(invoke('--dry-run').status,0)
+  const ok=invoke('-m','first change')
+  assert.equal(ok.status,0,ok.stderr)
+  assert.doesNotMatch(ok.stdout,/\x1b|✦/)
+  assert.equal(git('log','-1','--format=%s'),'first change')
+  assert.notEqual(invoke('-m','nothing').status,0)
 })
 test('push against a temporary local bare repository',t=>{
   const cwd = path.dirname(setup(t,'{}'))

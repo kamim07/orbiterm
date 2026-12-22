@@ -116,8 +116,9 @@ def frame(t, lite=False):
 def export(name='orbit.gif', width=480, colors=255, step=1):
     size = (width,width*9//16)
     def sample(i):
-        im = frame(i*m.tau/120,width<W).resize(size,Image.Resampling.BOX)
+        im = frame(i*m.tau/120,width<W)
         if width<W:
+            im = im.resize(size,Image.Resampling.BOX)
             d = ImageDraw.Draw(im)
             if 30<=i<=48:
                 x,y = 121-2*(i-30),8+i-30
@@ -127,24 +128,48 @@ def export(name='orbit.gif', width=480, colors=255, step=1):
                 d.line((92,30,93,31,94,30),'#c86587')
         return im
     palette = sample(62).quantize(colors)
+    classic = width==960
+    if classic:
+        # Preserve the original sky gradient and suit colors exactly.
+        base = [c for _,c in sample(0).getcolors(255)]
+        extras = [c for _,c in sample(62).getcolors(255) if c not in base]
+        lut = (base+extras)[:255]
+        palette.putpalette(bytes(v for c in lut for v in c))
+        indices = {c:i for i,c in enumerate(lut)}
     if width<W:
         palette.putpalette(bytes.fromhex('070b16 0c0f22 11152d 151832 222947 334062 495477 617794 819fb3 644d77 936477 ae7959 c86587 74afcd 9fcbd2'))
     with open(name,'wb') as out:
-        out.writelines(GifImagePlugin.getheader(palette,info={'loop':0})[0])
+        header = palette.resize(size,Image.Resampling.NEAREST) if classic else palette
+        out.writelines(GifImagePlugin.getheader(header,info={'loop':0})[0])
         for i in range(0,120,step):
             rgb = sample(i)
             if not i and width==480:
                 rgb.resize((960,540),Image.Resampling.NEAREST).quantize(256).save('orbit.png',optimize=True)
-            current = rgb.quantize(palette=palette,dither=Image.Dither.NONE)
+            if classic:
+                current = rgb.quantize(colors)
+                table = []
+                for c in zip(*[iter(current.getpalette())]*3):
+                    if c not in indices:
+                        indices[c] = min(range(len(lut)),key=lambda j:sum((a-b)**2 for a,b in zip(c,lut[j])))
+                    table.append(indices[c])
+                current = current.point(table+[0]*(256-len(table)))
+                current.putpalette(palette.getpalette())
+            else:
+                current = rgb.quantize(palette=palette,dither=Image.Dither.NONE)
             delta = ImageChops.difference(previous,current) if i else None
-            rect = (delta.getbbox() or (0,0,1,1)) if i else (0,0,*size)
+            rect = (delta.getbbox() or (0,0,1,1)) if i else (0,0,*current.size)
             tile = current.crop(rect)
             if i:
                 tile.paste(colors,mask=delta.crop(rect).point([255]+[0]*255,'L'))
-            out.writelines(GifImagePlugin.getdata(tile,offset=rect[:2],duration=120*step,disposal=1,transparency=colors))
+            offset = rect[:2]
+            if classic:
+                tile = tile.resize((tile.width*2,tile.height*2),Image.Resampling.NEAREST)
+                offset = (rect[0]*2,rect[1]*2)
+            out.writelines(GifImagePlugin.getdata(tile,offset=offset,duration=120*step,disposal=1,transparency=colors))
             previous = current
         out.write(b';')
 
 if __name__ == '__main__':
+    export('classic.gif',960)
     export()
     export('lite.gif',128,15,5)

@@ -11,7 +11,7 @@ function read(text) {
   return obj.profiles
 }
 
-const assets = {dots:'dots.gif',smooth:'smooth.gif',cat:'cat.gif',rover:'rover.gif',ufo:'ufo.gif',
+const assets = {classic:'classic.gif',dots:'dots.gif',smooth:'smooth.gif',cat:'cat.gif',rover:'rover.gif',ufo:'ufo.gif',
   drift:'orbit.gif',lite:'lite.gif',focus:'orbit.png'}
 const modes = Object.keys(assets)
 function run(file, mode, opacity, options={}) {
@@ -40,7 +40,7 @@ function run(file, mode, opacity, options={}) {
   if (mode==='next') mode=modes[(modes.indexOf(current)+1)%modes.length]
   if (mode==='prev') mode=modes[Math.max(0,modes.indexOf(current))-1] || modes.at(-1)
   if (mode==='random') {
-    const choices = modes.slice(0,5).filter(k=>k!==current)
+    const choices = modes.slice(0,6).filter(k=>k!==current)
     mode = choices[Math.floor(Math.random()*choices.length)]
   }
   if (!['restore','opacity',...modes].includes(mode)) throw Error('Unknown mode: '+mode)
@@ -53,7 +53,7 @@ function run(file, mode, opacity, options={}) {
     if (!String(opacity??'').trim() || !(Number(opacity)>=0 && Number(opacity)<=1)) throw Error('Opacity must be 0 to 1')
     values={...before,backgroundImageOpacity:Number(opacity)}
   } else {
-    const level = opacity === undefined ? ({focus:.26,drift:.46,lite:.46}[mode] ?? .65) : Number(opacity)
+    const level = opacity === undefined ? ({focus:.26,classic:.46,drift:.46,lite:.46}[mode] ?? .65) : Number(opacity)
     if (!(level >= 0 && level <= 1) || opacity === '') throw Error('Opacity must be 0 to 1')
     const asset = assets[mode]
     const target = path.join(dir,mode === 'drift' ? 'meteor-orbit.gif' : asset)
@@ -191,6 +191,21 @@ function push(args) {
     fly(draw())
   })
 }
+async function spark(out=process.stdout) {
+  if (!out.isTTY || out.columns<4 || process.env.TERM==='dumb') return
+  for (const dot of ['·','✦','·']) {
+    out.write('\r'+(process.env.NO_COLOR ? dot : '\x1b[96m'+dot+'\x1b[0m'))
+    await new Promise(resolve=>setTimeout(resolve,60))
+  }
+  out.write('\r\x1b[K')
+}
+function commit(args) {
+  const result=require('node:child_process').spawnSync('git',['commit',...args],{stdio:'inherit'})
+  if (result.error) console.error(result.error.message)
+  process.exitCode=result.status ?? 1
+  const silent=args.some(a=>/^(--(dry-run|short|porcelain|long|branch|quiet|help|null)(=|$)|-[qzh])/.test(a))
+  if (interactive && !silent && result.status===0) spark()
+}
 function test(args) {
   const result = require('node:child_process').spawnSync(process.execPath,['--test',...args],{stdio:'inherit'})
   process.exitCode = result.status ?? 1
@@ -198,6 +213,7 @@ function test(args) {
 }
 
 module.exports = run
+module.exports.spark = spark
 module.exports.draw = draw
 module.exports.updated = (status,text,args)=>status===0 && eligible(args) && hasUpdate(text)
 module.exports.atlas = atlas
@@ -205,6 +221,7 @@ module.exports.planet = planet
 if (require.main === module) {
   const [mode,...args] = process.argv.slice(2)
   if (mode === 'push') push(process.argv.slice(3))
+  else if (mode === 'commit') commit(args)
   else if (mode === 'test') test(process.argv.slice(3))
   else if (mode === 'planet') {
     try { console.log(planet()) } catch { console.error('Check your Git repository and planet data'); process.exitCode=1 }
@@ -218,7 +235,8 @@ if (require.main === module) {
   }
   else if (mode==='events') console.log(sky.map(([, ,icon,name],i)=>String(i+1).padStart(2)+'  '+icon+'  '+name).join('\n'))
   else if (mode==='demo') {
-    if (!args.length) sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
+    if (args[0]==='commit') spark()
+    else if (!args.length) sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
     else if (sky[Number(args[0])-1]) fly(sky[Number(args[0])-1],true)
     else {console.error('demo [1-15]');process.exitCode=1}
   }
@@ -232,8 +250,8 @@ if (require.main === module) {
       '  Scenes    '+modes.join('  '),
       '  Adjust    next  prev  random  opacity <0-1>  restore',
       '  Inspect   status  list  preview  help',
-      '  Events    events  demo [1-15]  atlas  planet  quiet [on|off]',
-      '  Run       push [git args]  test [node test args]','',
+      '  Events    events  demo [1-15|commit]  atlas  planet  quiet [on|off]',
+      '  Run       commit [git args]  push [git args]  test [node test args]','',
       '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
     ].join('\n'))
   } else {
