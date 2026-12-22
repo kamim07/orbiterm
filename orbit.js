@@ -26,7 +26,7 @@ function run(file, mode, opacity) {
     if (!(level >= 0 && level <= 1) || opacity === '') throw Error('Opacity must be 0 to 1')
     fs.mkdirSync(dir,{recursive:true})
     const asset = mode === 'focus' ? 'orbit.png' : 'orbit.gif'
-    const target = path.join(dir,asset)
+    const target = path.join(dir,mode === 'focus' ? asset : 'meteor-orbit.gif')
     fs.copyFileSync(path.join(__dirname,asset),target)
     if (!fs.existsSync(backup)) {
       const saved = Object.fromEntries(keys.map(k=>[k,defaults[k]]))

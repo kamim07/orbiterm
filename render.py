@@ -31,7 +31,13 @@ def pilot(t):
     box((21,26,31,33),blue)
     d.line((23,29,26,29),'#68babc')
     d.point((29,29),gold)
-    for x,dx,dy in [(19,-10,-4+round(2*m.sin(2*t))), (36,7,6)]:
+    # Raise the glove, wave twice and ease back to the idle pose.
+    phase = (t/m.tau*120-39)/26
+    lift = m.sin(m.pi/2*max(0,min(1,5*phase,5*(1-phase))))**2
+    swing = m.sin(4*m.pi*phase)
+    dx = round(-10+lift*(-3+3*swing))
+    dy = round((1-lift)*(-4+2*m.sin(2*t))+lift*(-9-3*swing))
+    for x,dx,dy in [(19,dx,dy), (36,7,6)]:
         end = x+dx,28+dy
         for width,color in [(9,ink),(7,ice)]:
             d.line([(x,28),end],color,width)
@@ -46,6 +52,33 @@ def pilot(t):
     d.line((21,19,29,19),blue)
     d.point((29,13),'#e3ba77')
     return sprite.rotate(-19+6*m.sin(t))
+
+def encounter(im, tick, x, y):
+    draw = ImageDraw.Draw(im)
+    def glow(a,b,color,strength):
+        base = im.getpixel((a,b))
+        draw.point((a,b),tuple(round(v+(w-v)*strength) for v,w in zip(base,color)))
+
+    # Fade each segment separately so the tail follows the head.
+    for i in range(33):
+        u = (tick-27-i/6)/19
+        if not 0 < u < 1:
+            continue
+        a,b = round(456-114*u),round(31+66*u)
+        light = m.sin(m.pi*u)**0.65*(1-i/33)**1.5
+        glow(a,b,(116,175,205),light)
+        if i == 0:
+            for j in range(-3,4):
+                glow(a,b+j,(168,205,210),light*(1-abs(j)/4))
+                glow(a+j,b,(168,205,210),light*(1-abs(j)/4))
+
+    u = (tick-54)/19
+    if 0 < u < 1:
+        heart = ['0110110','1111111','1111111','0111110','0011100','0001000']
+        for row,line in enumerate(heart):
+            for col,pixel in enumerate(line):
+                if pixel == '1':
+                    glow(x-25+col,y-28-round(15*u)+row,(200,101,135),m.sin(m.pi*u)**0.7)
 
 def frame(t):
     im = sky.copy()
@@ -73,8 +106,10 @@ def frame(t):
     d.line([cable(i/128) for i in range(129)],'#475079')
     suit = pilot(t)
     im.paste(suit,(x-30,y-30),suit)
+    encounter(im,round(t/m.tau*120),x,y)
     return im.resize((960,540),Image.Resampling.NEAREST)
 
-frames = [frame(i*m.tau/120) for i in range(120)]
-frames[0].save('orbit.png')
-frames[0].save('orbit.gif',save_all=True,append_images=frames[1:],duration=120,loop=0,disposal=1)
+if __name__ == '__main__':
+    frames = [frame(i*m.tau/120) for i in range(120)]
+    frames[0].save('orbit.png')
+    frames[0].save('orbit.gif',save_all=True,append_images=frames[1:],duration=120,loop=0,disposal=1)
