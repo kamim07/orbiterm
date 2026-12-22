@@ -13,7 +13,7 @@ function read(text) {
 
 function run(file, mode, opacity) {
   const json = require('jsonc-parser')
-  if (!['drift','focus','restore'].includes(mode)) throw Error('Choose drift, focus or restore')
+  if (!['drift','lite','focus','restore'].includes(mode)) throw Error('Choose drift, lite, focus or restore')
   const dir = path.join(path.dirname(file),'Orbiterm')
   const backup = path.join(dir,'original.json')
   const original = fs.readFileSync(file,'utf8')
@@ -25,8 +25,8 @@ function run(file, mode, opacity) {
     const level = opacity === undefined ? (mode === 'focus' ? .26 : .46) : Number(opacity)
     if (!(level >= 0 && level <= 1) || opacity === '') throw Error('Opacity must be 0 to 1')
     fs.mkdirSync(dir,{recursive:true})
-    const asset = mode === 'focus' ? 'orbit.png' : 'orbit.gif'
-    const target = path.join(dir,mode === 'focus' ? asset : 'meteor-orbit.gif')
+    const asset = {focus:'orbit.png',lite:'lite.gif',drift:'orbit.gif'}[mode]
+    const target = path.join(dir,mode === 'drift' ? 'meteor-orbit.gif' : asset)
     fs.copyFileSync(path.join(__dirname,asset),target)
     if (!fs.existsSync(backup)) {
       const saved = Object.fromEntries(keys.map(k=>[k,defaults[k]]))
@@ -57,11 +57,38 @@ const sky = [
   [22,96,'··─✦','Ice'], [40,95,'·⋆✧','Orchid'], [55,92,'⋆·★','Aurora'],
   [67,94,'··✶','Sapphire'], [77,91,'☄','Ember'], [85,97,'✦  ✧ ✦','Gemini'],
   [91,92,'🛸 👽','Visitor'], [96,93,'☄ ✦','Golden meteor'],
-  [99,95,'🛸 👾','Pixel invader'], [100,93,'👑 👽 🛸','Galactic royalty']
+  [99,95,'🛸 👾','Pixel invader'], [100,93,'👑 👽 🛸','Galactic royalty'],
+  [0,95,'✧ ◉ ✧','Black hole'], [0,92,'🛸 🛸 🛸 🛸','Invasion'],
+  [0,96,'☾ 🐈','Midnight cat'], [0,92,'👽 ✉','Transmission'],
+  [0,93,'🚀  ✷','Bug hunter']
 ]
-const draw = (roll = Math.random()*100) => sky.find(([limit])=>roll<limit)
+// Keep existing atlas indices and take special encounters from Ice's share.
+function draw(roll=Math.random()*100,hour=new Date().getHours()) {
+  if (roll<0.1) return sky[10]
+  if (roll<2.1) return sky[11]
+  if (roll<5.1) return sky[13]
+  if (roll<8.1 && hour<5) return sky[12]
+  return sky.find(([limit])=>roll<limit)
+}
+const home = path.join(process.env.LOCALAPPDATA || require('node:os').homedir(),'Orbiterm')
+function planet(grow=false, root, dir=home) {
+  root ??= require('node:child_process').execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim()
+  const id = require('node:crypto').createHash('sha256').update(root).digest('hex').slice(0,16)
+  const file = path.join(dir,id+'.bin')
+  const data = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(4)
+  let n = data.readUInt32LE()
+  if (grow && n<0xffffffff) {
+    fs.mkdirSync(dir,{recursive:true})
+    data.writeUInt32LE(++n)
+    fs.writeFileSync(file,data)
+  }
+  const type = ['🌊 Pelagos','🌋 Ignis','🌿 Sylva','❄ Boreas','🪐 Halo','🌙 Luna'][parseInt(id.slice(0,2),16)%6]
+  const stages = ['岩石','探査基地','ドーム都市','軌道港','宇宙文明']
+  const level = [1,5,15,50].filter(k=>n>=k).length
+  return type+'-'+id.slice(2,6)+'  '+stages[level]+'  '+n+' pushes'
+}
 // One bit per discovery. Demo and duplicate sightings never write to disk.
-function atlas(event, dir=path.join(process.env.LOCALAPPDATA || require('node:os').homedir(),'Orbiterm')) {
+function atlas(event, dir=home) {
   const file = path.join(dir,'sky.bin')
   const data = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(2)
   const seen = data.readUInt16LE()
@@ -80,7 +107,10 @@ async function fly(event, demo=false) {
   const paint = animated && !process.env.NO_COLOR ? s=>'\x1b['+color+'m'+s+'\x1b[0m' : s=>s
   if (animated) {
     for (let x=26;x>=0;x-=2) {
-      out.write('\r\x1b[2K'+' '.repeat(x)+paint(icon))
+      let scene = ' '.repeat(x)+icon
+      if (event===sky[10]) scene = ' '.repeat(13-x/2)+'✦'+' '.repeat(x/2)+'◉'+' '.repeat(x/2)+'✦'
+      if (event===sky[14]) scene = x>2 ? '🚀'+'─'.repeat(26-x)+'✧'+' '.repeat(x)+'☄' : '🚀                        💥'
+      out.write('\r\x1b[2K'+paint(scene))
       await new Promise(resolve=>setTimeout(resolve,50))
     }
     out.write('\r\x1b[2K')
@@ -90,7 +120,8 @@ async function fly(event, demo=false) {
     try { fresh = atlas(event) }
     catch { console.error('Orbiterm: could not save discovery') }
   }
-  if (fresh || limit>91 || demo) console.log(paint(icon+'  '+name+(fresh?'  [NEW]':'')))
+  if (fresh || limit>91 || !limit || demo) console.log(paint(icon+'  '+name+(fresh?'  [NEW]':'')))
+  if (event===sky[13]) console.log(['地球からの更新、受信したよ。','その一歩、ここからも見えたよ。','今日のコード、銀河まで届いたよ。'][Math.floor(Math.random()*3)])
 }
 
 // Only celebrate refs actually updated by Git. Never change the user's hooks.
@@ -102,20 +133,33 @@ function push(args) {
   if (error) console.error(error.message)
   process.exitCode = status ?? 1
   process.stdout.write(stdout || '')
-  if (process.stdout.isTTY && !process.env.CI && updated(status,stdout,args)) fly(draw())
+  if (process.stdout.isTTY && !process.env.CI && updated(status,stdout,args)) {
+    try { console.log(planet(true)) } catch { console.error('Orbiterm: planet unavailable') }
+    fly(draw())
+  }
+}
+function test(args) {
+  const result = require('node:child_process').spawnSync(process.execPath,['--test',...args],{stdio:'inherit'})
+  process.exitCode = result.status ?? 1
+  if (!process.exitCode && process.stdout.isTTY && !process.env.CI) fly(sky[14])
 }
 
 module.exports = run
 module.exports.draw = draw
 module.exports.updated = updated
 module.exports.atlas = atlas
+module.exports.planet = planet
 if (require.main === module) {
   const [mode,level] = process.argv.slice(2)
   if (mode === 'push') push(process.argv.slice(3))
+  else if (mode === 'test') test(process.argv.slice(3))
+  else if (mode === 'planet') {
+    try { console.log(planet()) } catch { console.error('Check your Git repository and planet data'); process.exitCode=1 }
+  }
   else if (mode === 'atlas') console.log(atlas().join('\n'))
   else if (mode === 'demo') sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
   else if (!mode || mode === 'preview') {
-    console.log('node orbit.js drift [0-1] | focus [0-1] | restore | preview | demo | atlas | push [args]')
+    console.log('node orbit.js drift [0-1] | lite | focus [0-1] | restore | preview | demo | atlas | planet | test | push [args]')
     if (mode) require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
   } else {
     try {

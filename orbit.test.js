@@ -8,12 +8,14 @@ test('discoveries use two bytes and handle duplicates',t=>{
   const discover = roll=>run.atlas(run.draw(roll),dir)
   assert.equal(discover(99),true)
   assert.equal(discover(99),false)
-  assert.equal(discover(0),true)
+  assert.equal(discover(10),true)
   assert.equal(fs.statSync(path.join(dir,'sky.bin')).size,2)
   const list = run.atlas(null,dir)
   assert.match(list[0],/Ice/)
   assert.match(list[9],/royalty/)
-  assert.equal(list.filter(x=>x.includes('???')).length,8)
+  assert.equal(list.filter(x=>x.includes('???')).length,13)
+  assert.equal(discover(0),true)
+  assert.match(run.atlas(null,dir)[10],/Black hole/)
 })
 test('push against a temporary local bare repository',t=>{
   const cwd = path.dirname(setup(t,'{}'))
@@ -32,13 +34,34 @@ test('push against a temporary local bare repository',t=>{
   assert.match(push().stdout,/^=\t/m)
   assert.notEqual(push('--bad-option').status,0)
 })
-test('100 rolls match the advertised odds',()=>{
-  const counts = new Map()
-  for(let i=0;i<100;i++){
-    const name = run.draw(i)[3]
-    counts.set(name,(counts.get(name)||0)+1)
+test('day and night odds per thousand',()=>{
+  for(const hour of [0,4,5,23]){
+    const counts = new Map()
+    for(let i=0;i<1000;i++){
+      const name = run.draw(i/10,hour)[3]
+      counts.set(name,(counts.get(name)||0)+1)
+    }
+    assert.deepEqual([...counts.values()],[1,20,30,...(hour<5?[30,139]:[169]),180,150,120,100,80,60,50,30,10])
   }
-  assert.deepEqual([...counts.values()],[22,18,15,12,10,8,6,5,3,1])
+})
+test('independent 4-byte planets grow at milestones',t=>{
+  const dir = path.dirname(setup(t,'{}'))
+  const read = (grow=false)=>run.planet(grow,'first',dir)
+  assert.match(read(),/岩石/)
+  for(let i=1;i<=50;i++) {
+    const state=read(true)
+    assert.match(state,i<5?/探査基地/:i<15?/ドーム都市/:i<50?/軌道港/:/宇宙文明/)
+  }
+  assert.match(run.planet(false,'other',dir),/0 pushes/)
+  assert.equal(fs.statSync(path.join(dir,fs.readdirSync(dir).find(f=>f.endsWith('.bin')))).size,4)
+})
+test('lite stays below 1/20 of the standard GIF',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{}}}')
+  run(file,'lite')
+  const asset=JSON.parse(fs.readFileSync(file)).profiles.defaults.backgroundImage
+  assert.ok(fs.statSync(asset).size*20 <= fs.statSync(path.join(__dirname,'orbit.gif')).size)
+  run(file,'restore')
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).profiles.defaults,{})
 })
 test('celebrate only actual successful pushes',()=>{
   for(const flag of [' ','*','+','=','!','-'])

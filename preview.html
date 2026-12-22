@@ -26,7 +26,7 @@ input{accent-color:#91e6d7;vertical-align:middle}
 <b>❯</b> ▏
 </main></section>
 <footer>
-<button id="drift">漂流 Drift</button><button id="focusMode">静止 Focus</button>
+<button id="drift">漂流 Drift</button><button id="lite">軽量 Lite</button><button id="focusMode">静止 Focus</button>
 <label>不透明度 <input id="level" type="range" min="0" max="100" value="46"></label><output id="pct"></output>
 </footer>
 <p>表示はイメージです。適用するにはプロジェクト内で次のコマンドを実行します。</p>
@@ -38,17 +38,20 @@ function update(){
   pct.textContent=level.value+'%'
   cmd.textContent='node orbit.js '+mode+' '+level.value/100
 }
-function selectMode(animated){
-  mode=animated?'drift':'focus'
-  sky.src=animated?'orbit.gif':'orbit.png'
-  drift.setAttribute('aria-pressed',animated)
-  focusMode.setAttribute('aria-pressed',!animated)
-  level.value=animated?46:26
+function selectMode(next){
+  mode=next
+  sky.src={drift:'orbit.gif',lite:'lite.gif',focus:'orbit.png'}[mode]
+  sky.style.imageRendering=mode==='lite'?'pixelated':'auto'
+  drift.setAttribute('aria-pressed',mode==='drift')
+  lite.setAttribute('aria-pressed',mode==='lite')
+  focusMode.setAttribute('aria-pressed',mode==='focus')
+  level.value=mode==='focus'?26:46
   update()
 }
-drift.onclick=()=>selectMode(true)
-focusMode.onclick=()=>selectMode(false)
+drift.onclick=()=>selectMode('drift')
+lite.onclick=()=>selectMode('lite')
+focusMode.onclick=()=>selectMode('focus')
 level.oninput=update
-selectMode(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+selectMode(matchMedia('(prefers-reduced-motion: reduce)').matches?'focus':'drift')
 </script>
 </html>
