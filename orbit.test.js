@@ -3,6 +3,54 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const run = require('./orbit')
+test('next, prev and opacity preserve the original image and other fields',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif","font":{"size":14}}}}')
+  assert.equal(run(file,'next'),'dots')
+  assert.equal(run(file,'prev'),'focus')
+  run(file,'opacity','0.31')
+  const status=run(file,'status')
+  assert.equal(status.current,'focus')
+  assert.equal(status.before.backgroundImageOpacity,.31)
+  assert.throws(()=>run(file,'opacity'))
+  run(file,'restore')
+  assert.deepEqual(JSON.parse(fs.readFileSync(file)).profiles.defaults,{backgroundImage:'old.gif',font:{size:14}})
+})
+test('only the selected asset is required',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{}}}')
+  run(file,'cat')
+  assert.deepEqual(fs.readdirSync(path.join(path.dirname(file),'Orbiterm')).sort(),['cat.gif','original.json'])
+})
+test('profile dry run, independent backups and restore after rename',t=>{
+  const source={defaults:{backgroundImage:'default.gif'},list:[
+    {name:'Work',guid:'{abc}',font:{size:12}},{name:'Play',guid:'{xyz}'}]}
+  const file=setup(t,JSON.stringify({profiles:source}))
+  const dir=path.dirname(file)
+  const profile={profile:'Work'}
+  const read=()=>JSON.parse(fs.readFileSync(file)).profiles
+  const plan=run(file,'focus','.2',{...profile,'dry-run':true})
+  assert.equal(plan.after.backgroundImageOpacity,.2)
+  assert.deepEqual(fs.readdirSync(dir),['settings.json'])
+  assert.deepEqual(read(),source)
+  run(file,'cat')
+  run(file,'focus','.2',profile)
+  const changed=read()
+  assert.match(changed.defaults.backgroundImage,/cat.gif$/)
+  assert.equal(changed.list[0].backgroundImageOpacity,.2)
+  assert.deepEqual(changed.list[1],source.list[1])
+  changed.list.reverse()
+  changed.list[1].name='New'
+  fs.writeFileSync(file,JSON.stringify({profiles:changed}))
+  run(file,'restore',undefined,{profile:'{abc}'})
+  run(file,'restore')
+  source.list.reverse()
+  source.list[1].name='New'
+  assert.deepEqual(read(),source)
+})
+test('ambiguous and unknown profiles fail before any writes',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{},"list":[{"name":"dev"},{"name":"dev"}]}}')
+  for(const profile of ['dev','missing','']) assert.throws(()=>run(file,'cat',undefined,{profile}))
+  assert.deepEqual(fs.readdirSync(path.dirname(file)),['settings.json'])
+})
 test('discoveries use two bytes and handle duplicates',t=>{
   const dir = path.dirname(setup(t,'{}'))
   const discover = roll=>run.atlas(run.draw(roll),dir)
@@ -54,6 +102,17 @@ test('independent 4-byte planets grow at milestones',t=>{
   }
   assert.match(run.planet(false,'other',dir),/0 pushes/)
   assert.equal(fs.statSync(path.join(dir,fs.readdirSync(dir).find(f=>f.endsWith('.bin')))).size,4)
+})
+test('all point-art scenes switch, shuffle without repeats, and restore',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif"}}}')
+  const read=()=>JSON.parse(fs.readFileSync(file)).profiles.defaults.backgroundImage
+  for(const name of ['dots','smooth','cat','rover','ufo']){
+    run(file,name)
+    assert.equal(path.basename(read()),name+'.gif')
+    assert.notEqual(run(file,'random'),name)
+  }
+  run(file,'restore')
+  assert.equal(read(),'old.gif')
 })
 test('dots skips redundant writes and repairs stale assets',t=>{
   const file=setup(t,'{"profiles":{"defaults":{}}}')

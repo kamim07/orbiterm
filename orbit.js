@@ -8,31 +8,60 @@ function read(text) {
   const defaults = obj?.profiles?.defaults
   if (errors.length || !defaults || typeof defaults !== 'object' || Array.isArray(defaults))
     throw Error('Check settings.json and profiles.defaults')
-  return defaults
+  return obj.profiles
 }
 
-function run(file, mode, opacity) {
+const assets = {dots:'dots.gif',smooth:'smooth.gif',cat:'cat.gif',rover:'rover.gif',ufo:'ufo.gif',
+  drift:'orbit.gif',lite:'lite.gif',focus:'orbit.png'}
+const modes = Object.keys(assets)
+function run(file, mode, opacity, options={}) {
   const json = require('jsonc-parser')
-  if (!['drift','dots','lite','focus','restore'].includes(mode)) throw Error('Choose drift, dots, lite, focus or restore')
   const dir = path.join(path.dirname(file),'Orbiterm')
-  const backup = path.join(dir,'original.json')
   const original = fs.readFileSync(file,'utf8')
-  const defaults = read(original)
+  const profiles = read(original)
+  const profile = options.profile
+  let scope = ['defaults']
+  if (profile!==undefined) {
+    const matches = (profiles.list||[]).flatMap((p,i)=>profile && (p.name===profile || p.guid===profile) ? [i] : [])
+    if (matches.length!==1) throw Error('Specify one matching profile name or GUID')
+    scope = ['list',matches[0]]
+  }
+  const select = p=>scope.reduce((value,k)=>value[k],p)
+  const defaults = select(profiles)
+  const identity = [path.basename(file),profile===undefined ? '' : defaults.guid || defaults.name]
+  const suffix = identity[0]==='settings.json' && !identity[1] ? '' :
+    '-'+require('node:crypto').createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0,16)
+  const backup = path.join(dir,'original'+suffix+'.json')
+  const before = Object.fromEntries(keys.filter(k=>Object.hasOwn(defaults,k)).map(k=>[k,defaults[k]]))
+  const image = path.basename(defaults.backgroundImage ?? profiles.defaults.backgroundImage ?? '')
+  const current = modes.find(k=>(k==='drift'?'meteor-orbit.gif':assets[k])===image)
+  const status = {file,profile:profile??null,current:current??null,backupAvailable:fs.existsSync(backup),before}
+  if (mode==='status') return {...status,profiles:(profiles.list||[]).map(({name,guid})=>({name,guid}))}
+  if (mode==='next') mode=modes[(modes.indexOf(current)+1)%modes.length]
+  if (mode==='prev') mode=modes[Math.max(0,modes.indexOf(current))-1] || modes.at(-1)
+  if (mode==='random') {
+    const choices = modes.slice(0,5).filter(k=>k!==current)
+    mode = choices[Math.floor(Math.random()*choices.length)]
+  }
+  if (!['restore','opacity',...modes].includes(mode)) throw Error('Unknown mode: '+mode)
   let values
   if (mode === 'restore') {
+    if (!status.backupAvailable) throw Error('No saved background for this profile')
     values = JSON.parse(fs.readFileSync(backup,'utf8'))
+    if (!values || typeof values!=='object' || Array.isArray(values)) throw Error('Invalid backup')
+  } else if (mode==='opacity') {
+    if (!String(opacity??'').trim() || !(Number(opacity)>=0 && Number(opacity)<=1)) throw Error('Opacity must be 0 to 1')
+    values={...before,backgroundImageOpacity:Number(opacity)}
   } else {
-    const level = opacity === undefined ? ({focus:.26,dots:.65}[mode] ?? .46) : Number(opacity)
+    const level = opacity === undefined ? ({focus:.26,drift:.46,lite:.46}[mode] ?? .65) : Number(opacity)
     if (!(level >= 0 && level <= 1) || opacity === '') throw Error('Opacity must be 0 to 1')
-    fs.mkdirSync(dir,{recursive:true})
-    const asset = {focus:'orbit.png',lite:'lite.gif',drift:'orbit.gif',dots:'dots.gif'}[mode]
+    const asset = assets[mode]
     const target = path.join(dir,mode === 'drift' ? 'meteor-orbit.gif' : asset)
     const source = path.join(__dirname,asset)
-    if (!fs.existsSync(target) || fs.statSync(target).size !== fs.statSync(source).size ||
-        !fs.readFileSync(source).equals(fs.readFileSync(target))) fs.copyFileSync(source,target)
-    if (!fs.existsSync(backup)) {
-      const saved = Object.fromEntries(keys.map(k=>[k,defaults[k]]))
-      fs.writeFileSync(backup,JSON.stringify(saved,null,2),{flag:'wx'})
+    if (!options['dry-run']) {
+      fs.mkdirSync(dir,{recursive:true})
+      if (!fs.existsSync(target) || fs.statSync(target).size !== fs.statSync(source).size ||
+          !fs.readFileSync(source).equals(fs.readFileSync(target))) fs.copyFileSync(source,target)
     }
     values = Object.fromEntries(keys.map((key,i)=>[key,[target,level,'right','uniformToFill'][i]]))
   }
@@ -40,19 +69,26 @@ function run(file, mode, opacity) {
   let text = original.slice(bom.length)
   for (const key of keys) {
     if (defaults[key] === values[key]) continue
-    const edits = json.modify(text,['profiles','defaults',key],values[key],{
+    const edits = json.modify(text,['profiles',...scope,key],values[key],{
       formattingOptions:{insertSpaces:true,tabSize:2,eol:text.includes('\r\n')?'\r\n':'\n'}
     })
     text = json.applyEdits(text,edits)
   }
-  if (mode !== 'restore' && original===bom+text) return
-  const result = read(text)
+  const result = select(read(text))
   if (keys.some(k=>result[k] !== values[k])) throw Error('Background verification failed')
+  const report = {...status,mode,after:values,dryRun:!!options['dry-run'],settingsChanged:original!==bom+text}
+  if (report.dryRun) return report
+  if (mode !== 'restore' && !report.settingsChanged) return options.json ? report : mode
   if (original !== fs.readFileSync(file,'utf8')) throw Error('Settings changed. Retry.')
+  if (!status.backupAvailable) {
+    fs.mkdirSync(dir,{recursive:true})
+    fs.writeFileSync(backup,JSON.stringify(before,null,2),{flag:'wx'})
+  }
   const temp = file+'.orbit-'+process.pid
   fs.writeFileSync(temp,bom+text,{flag:'wx'})
   fs.renameSync(temp,file)
   if (mode === 'restore') fs.unlinkSync(backup)
+  return options.json ? report : mode
 }
 
 // Cumulative odds, ANSI color, visitor, name
@@ -130,8 +166,11 @@ async function fly(event, demo=false) {
 // Only celebrate refs actually updated by Git. Never change the user's hooks.
 const eligible = args => !args.some(a=>a==='--dry-run'||/^-[^-]*n/.test(a)||a==='--porcelain')
 const hasUpdate = text => /^[ *+]\t/m.test(text)
+const quietFile=path.join(home,'quiet')
+const quiet=()=>process.env.ORBITERM_QUIET==='1' || fs.existsSync(quietFile)
+const interactive = process.stdout.isTTY && !process.env.CI && process.env.TERM!=='dumb' && !quiet()
 function push(args) {
-  const watch = process.stdout.isTTY && !process.env.CI && eligible(args)
+  const watch = interactive && eligible(args)
   const git = require('node:child_process').spawn('git',['push','--porcelain',...args],
     {stdio:['inherit',watch?'pipe':'inherit','inherit']})
   let changed = false, tail = ''
@@ -155,7 +194,7 @@ function push(args) {
 function test(args) {
   const result = require('node:child_process').spawnSync(process.execPath,['--test',...args],{stdio:'inherit'})
   process.exitCode = result.status ?? 1
-  if (!process.exitCode && process.stdout.isTTY && !process.env.CI) fly(sky[14])
+  if (!process.exitCode && interactive) fly(sky[14])
 }
 
 module.exports = run
@@ -164,24 +203,61 @@ module.exports.updated = (status,text,args)=>status===0 && eligible(args) && has
 module.exports.atlas = atlas
 module.exports.planet = planet
 if (require.main === module) {
-  const [mode,level] = process.argv.slice(2)
+  const [mode,...args] = process.argv.slice(2)
   if (mode === 'push') push(process.argv.slice(3))
   else if (mode === 'test') test(process.argv.slice(3))
   else if (mode === 'planet') {
     try { console.log(planet()) } catch { console.error('Check your Git repository and planet data'); process.exitCode=1 }
   }
   else if (mode === 'atlas') console.log(atlas().join('\n'))
-  else if (mode === 'demo') sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
-  else if (!mode || mode === 'preview') {
-    console.log('node orbit.js drift [0-1] | dots | lite | focus [0-1] | restore | preview | demo | atlas | planet | test | push [args]')
-    if (mode) require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
+  else if (mode==='quiet') {
+    if (args[0]==='on') {fs.mkdirSync(home,{recursive:true}); fs.writeFileSync(quietFile,'')}
+    else if (args[0]==='off') fs.rmSync(quietFile,{force:true})
+    else if (args.length) {console.error('quiet [on|off]');process.exitCode=1}
+    console.log('Quiet · '+(quiet()?'on':'off'))
+  }
+  else if (mode==='events') console.log(sky.map(([, ,icon,name],i)=>String(i+1).padStart(2)+'  '+icon+'  '+name).join('\n'))
+  else if (mode==='demo') {
+    if (!args.length) sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
+    else if (sky[Number(args[0])-1]) fly(sky[Number(args[0])-1],true)
+    else {console.error('demo [1-15]');process.exitCode=1}
+  }
+  else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
+    if (mode==='preview') require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
+    else console.log([
+      'Orbiterm  /  Windows Terminal','',
+      '  orbiterm cat 0.45               Apply a scene at 45% opacity',
+      '  orbiterm focus --profile Work   Target one profile',
+      '  orbiterm restore                Restore the original background','',
+      '  Scenes    '+modes.join('  '),
+      '  Adjust    next  prev  random  opacity <0-1>  restore',
+      '  Inspect   status  list  preview  help',
+      '  Events    events  demo [1-15]  atlas  planet  quiet [on|off]',
+      '  Run       push [git args]  test [node test args]','',
+      '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
+    ].join('\n'))
   } else {
     try {
-      const file = path.join(process.env.LOCALAPPDATA,'Packages','Microsoft.WindowsTerminal_8wekyb3d8bbwe','LocalState','settings.json')
-      run(file,mode,level)
-      console.log('Orbiterm / '+mode+' · '+file)
+      const {values,positionals} = require('node:util').parseArgs({args,allowPositionals:true,options:{
+        settings:{type:'string'},profile:{type:'string'},json:{type:'boolean'},'dry-run':{type:'boolean'}
+      }})
+      if (positionals.length>(['restore','status','list'].includes(mode)?0:1)) throw Error('Unexpected argument')
+      if (mode==='list') console.log(values.json?JSON.stringify(assets):Object.keys(assets).join('\n'))
+      else {
+        const file = values.settings ? path.resolve(values.settings) : path.join(process.env.LOCALAPPDATA,
+          'Packages','Microsoft.WindowsTerminal_8wekyb3d8bbwe','LocalState','settings.json')
+        const result = run(file,mode,positionals[0],values)
+        if (typeof result==='string') console.log('Orbiterm · '+result+' · '+(values.profile||'defaults'))
+        else if (mode==='status' && !values.json) console.log([
+          'Orbiterm · '+(result.current || 'custom')+' · '+(values.profile||'defaults'),
+          '  Opacity   '+(result.before.backgroundImageOpacity??'inherited'),
+          '  Backup    '+(result.backupAvailable?'ready':'none'),
+          ...result.profiles.map(p=>'  Profile   '+(p.name||'')+'  '+(p.guid||''))
+        ].join('\n'))
+        else console.log(JSON.stringify(result,null,values.json?0:2))
+      }
     } catch (error) {
-      console.error(error.message)
+      console.error(args.includes('--json')?JSON.stringify({error:error.message}):error.message)
       process.exitCode = 1
     }
   }
