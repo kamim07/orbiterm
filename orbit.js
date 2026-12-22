@@ -101,7 +101,7 @@ const sky = [
   [0,96,'☾ 🐈','Midnight cat'], [0,92,'👽 ✉','Transmission'],
   [0,93,'🚀  ✷','Bug hunter']
 ]
-// Keep existing atlas indices and take special encounters from Ice's share.
+// Keep sprite indices stable and take special encounters from Ice's share.
 function draw(roll=Math.random()*100,hour=new Date().getHours()) {
   if (roll<0.1) return sky[10]
   if (roll<2.1) return sky[11]
@@ -110,57 +110,9 @@ function draw(roll=Math.random()*100,hour=new Date().getHours()) {
   return sky.find(([limit])=>roll<limit)
 }
 const home = path.join(process.env.LOCALAPPDATA || require('node:os').homedir(),'Orbiterm')
-function planet(grow=false, root, dir=home) {
-  root ??= require('node:child_process').execFileSync('git',['rev-parse','--path-format=absolute','--git-common-dir'],{encoding:'utf8'}).trim()
-  const id = require('node:crypto').createHash('sha256').update(root).digest('hex').slice(0,16)
-  const file = path.join(dir,id+'.bin')
-  const data = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(4)
-  let n = data.readUInt32LE()
-  if (grow && n<0xffffffff) {
-    fs.mkdirSync(dir,{recursive:true})
-    data.writeUInt32LE(++n)
-    fs.writeFileSync(file,data)
-  }
-  const type = ['🌊 Pelagos','🌋 Ignis','🌿 Sylva','❄ Boreas','🪐 Halo','🌙 Luna'][parseInt(id.slice(0,2),16)%6]
-  const stages = ['岩石','探査基地','ドーム都市','軌道港','宇宙文明']
-  const level = [1,5,15,50].filter(k=>n>=k).length
-  return type+'-'+id.slice(2,6)+'  '+stages[level]+'  '+n+' pushes'
-}
-// One bit per discovery. Demo and duplicate sightings never write to disk.
-function atlas(event, dir=home) {
-  const file = path.join(dir,'sky.bin')
-  const data = fs.existsSync(file) ? fs.readFileSync(file) : Buffer.alloc(2)
-  const seen = data.readUInt16LE()
-  if (!event) return sky.map(([, ,icon,name],i)=>seen & (1<<i) ? icon+'  '+name : '·  ???')
-  const next = seen | (1<<sky.indexOf(event))
-  if (seen===next) return false
-  fs.mkdirSync(dir,{recursive:true})
-  data.writeUInt16LE(next)
-  fs.writeFileSync(file,data)
-  return true
-}
-async function fly(event, demo=false) {
-  const [limit,color,icon,name] = event
-  const out = process.stdout
-  const animated = out.isTTY && out.columns >= 40 && !process.env.CI && process.env.TERM!=='dumb'
-  const paint = animated && !process.env.NO_COLOR ? s=>'\x1b['+color+'m'+s+'\x1b[0m' : s=>s
-  if (animated) {
-    for (let x=26;x>=0;x-=2) {
-      let scene = ' '.repeat(x)+icon
-      if (event===sky[10]) scene = ' '.repeat(13-x/2)+'✦'+' '.repeat(x/2)+'◉'+' '.repeat(x/2)+'✦'
-      if (event===sky[14]) scene = x>2 ? '🚀'+'─'.repeat(26-x)+'✧'+' '.repeat(x)+'☄' : '🚀                        💥'
-      out.write('\r\x1b[2K'+paint(scene))
-      await new Promise(resolve=>setTimeout(resolve,50))
-    }
-    out.write('\r\x1b[2K')
-  }
-  let fresh = false
-  if (!demo) {
-    try { fresh = atlas(event) }
-    catch { console.error('Orbiterm: could not save discovery') }
-  }
-  if (fresh || limit>91 || !limit || demo) console.log(paint(icon+'  '+name+(fresh?'  [NEW]':'')))
-  if (event===sky[13]) console.log(['地球からの更新、受信したよ。','その一歩、ここからも見えたよ。','今日のコード、銀河まで届いたよ。'][Math.floor(Math.random()*3)])
+function show(event) {
+  try { return require('./auto').play(event==='commit'?'commit':sky.indexOf(event)) }
+  catch { return false } // An animation must never change Git's exit status.
 }
 
 // Only celebrate refs actually updated by Git. Never change the user's hooks.
@@ -187,46 +139,34 @@ function push(args) {
   git.on('close',status=>{
     process.exitCode = status ?? 1
     if (status!==0 || !changed) return
-    try { console.log(planet(true)) } catch { console.error('Orbiterm: planet unavailable') }
-    fly(draw())
+    show(draw())
   })
-}
-async function spark(out=process.stdout) {
-  if (!out.isTTY || out.columns<4 || process.env.TERM==='dumb') return
-  for (const dot of ['·','✦','·']) {
-    out.write('\r'+(process.env.NO_COLOR ? dot : '\x1b[96m'+dot+'\x1b[0m'))
-    await new Promise(resolve=>setTimeout(resolve,60))
-  }
-  out.write('\r\x1b[K')
 }
 function commit(args) {
   const result=require('node:child_process').spawnSync('git',['commit',...args],{stdio:'inherit'})
   if (result.error) console.error(result.error.message)
   process.exitCode=result.status ?? 1
   const silent=args.some(a=>/^(--(dry-run|short|porcelain|long|branch|quiet|help|null)(=|$)|-[qzh])/.test(a))
-  if (interactive && !silent && result.status===0) spark()
+  if (interactive && !silent && result.status===0) show('commit')
 }
 function test(args) {
   const result = require('node:child_process').spawnSync(process.execPath,['--test',...args],{stdio:'inherit'})
   process.exitCode = result.status ?? 1
-  if (!process.exitCode && interactive) fly(sky[14])
+  if (!process.exitCode && interactive) show(sky[14])
 }
 
 module.exports = run
-module.exports.spark = spark
 module.exports.draw = draw
 module.exports.updated = (status,text,args)=>status===0 && eligible(args) && hasUpdate(text)
-module.exports.atlas = atlas
-module.exports.planet = planet
 if (require.main === module) {
   const [mode,...args] = process.argv.slice(2)
   if (mode === 'push') push(process.argv.slice(3))
   else if (mode === 'commit') commit(args)
   else if (mode === 'test') test(process.argv.slice(3))
-  else if (mode === 'planet') {
-    try { console.log(planet()) } catch { console.error('Check your Git repository and planet data'); process.exitCode=1 }
+  else if (mode==='auto') {
+    try { require('./auto').configure(args[0]) }
+    catch (error) { console.error(error.message); process.exitCode=1 }
   }
-  else if (mode === 'atlas') console.log(atlas().join('\n'))
   else if (mode==='quiet') {
     if (args[0]==='on') {fs.mkdirSync(home,{recursive:true}); fs.writeFileSync(quietFile,'')}
     else if (args[0]==='off') fs.rmSync(quietFile,{force:true})
@@ -235,10 +175,12 @@ if (require.main === module) {
   }
   else if (mode==='events') console.log(sky.map(([, ,icon,name],i)=>String(i+1).padStart(2)+'  '+icon+'  '+name).join('\n'))
   else if (mode==='demo') {
-    if (args[0]==='commit') spark()
-    else if (!args.length) sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
-    else if (sky[Number(args[0])-1]) fly(sky[Number(args[0])-1],true)
-    else {console.error('demo [1-15]');process.exitCode=1}
+    const events = !args.length ? sky : [args[0]==='commit'?'commit':sky[Number(args[0])-1]]
+    if (!events[0]) {console.error('demo [1-15|commit]');process.exitCode=1}
+    else events.reduce((chain,event)=>chain.then(async()=>{
+      if (!show(event)) throw Error('Open Windows Terminal and run orbiterm auto on to prepare the effects.')
+      if (events.length>1) await new Promise(resolve=>setTimeout(resolve,2200))
+    }),Promise.resolve()).catch(error=>{console.error(error.message);process.exitCode=1})
   }
   else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
     if (mode==='preview') require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
@@ -250,7 +192,7 @@ if (require.main === module) {
       '  Scenes    '+modes.join('  '),
       '  Adjust    next  prev  random  opacity <0-1>  restore',
       '  Inspect   status  list  preview  help',
-      '  Events    events  demo [1-15|commit]  atlas  planet  quiet [on|off]',
+      '  Events    events  demo [1-15|commit]  auto [on|off|status]  quiet [on|off]',
       '  Run       commit [git args]  push [git args]  test [node test args]','',
       '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
     ].join('\n'))

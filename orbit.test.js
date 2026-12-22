@@ -52,28 +52,31 @@ test('ambiguous and unknown profiles fail before any writes',t=>{
   for(const profile of ['dev','missing','']) assert.throws(()=>run(file,'cat',undefined,{profile}))
   assert.deepEqual(fs.readdirSync(path.dirname(file)),['settings.json'])
 })
-test('discoveries use two bytes and handle duplicates',t=>{
-  const dir = path.dirname(setup(t,'{}'))
-  const discover = roll=>run.atlas(run.draw(roll),dir)
-  assert.equal(discover(99),true)
-  assert.equal(discover(99),false)
-  assert.equal(discover(10),true)
-  assert.equal(fs.statSync(path.join(dir,'sky.bin')).size,2)
-  const list = run.atlas(null,dir)
-  assert.match(list[0],/Ice/)
-  assert.match(list[9],/royalty/)
-  assert.equal(list.filter(x=>x.includes('???')).length,13)
-  assert.equal(discover(0),true)
-  assert.match(run.atlas(null,dir)[10],/Black hole/)
+test('PowerShell activation is reversible and preserves existing bytes',()=>{
+  const {editProfile}=require('./auto')
+  for(const initial of [Buffer.alloc(0), Buffer.from('\ufeff# 設定\r\n'), Buffer.from('\ufeff# abc','utf16le')]){
+    const on=editProfile(initial,'on')
+    assert.deepEqual(editProfile(on,'on'),on)
+    assert.deepEqual(editProfile(on,'off'),initial)
+  }
+  assert.throws(()=>editProfile(Buffer.from('# >>> Orbiterm animation >>>'),'on'))
 })
-test('spark stays on one line, clears itself and skips redirection',async()=>{
-  let trace=''
-  const out={columns:80,write:s=>trace+=s}
-  await run.spark(out)
-  assert.equal(trace,'')
-  if(process.env.TERM==='dumb') return
-  await run.spark({...out,isTTY:true})
-  assert.equal(trace.replace(/\x1b\[\d+m/g,''),'\r·\r✦\r·\r\x1b[K')
+test('direct PowerShell Git commands only',{skip:process.platform!=='win32'},()=>{
+  const src=path.join(__dirname,'Prompt.ps1').replaceAll("'","''")
+  const cmd=". '"+src+"'; @('git commit -m ok','git push origin main','git push --dry-run','git commit --short','git push | Out-Null','git push; echo hi','git status','git push > out','orbiterm push','git push -n') | ForEach-Object { Get-OrbitermAction $_ }"
+  const out=require('node:child_process').execFileSync('powershell.exe',['-NonInteractive','-NoProfile','-Command',cmd],{encoding:'utf8'})
+  assert.deepEqual(out.trim().split(/\r?\n/),['commit','push'])
+})
+test('sprite strips are complete and no history files are created',t=>{
+  const dir=path.dirname(setup(t,'{}'))
+  for(const key of ['commit',...Array.from({length:15},(_,i)=>i)]){
+    const png=fs.readFileSync(path.join(__dirname,'effects',key+'.png'))
+    assert.equal(png.readUInt32BE(16),144)
+    assert.equal(png.readUInt32BE(20),72*(key==='commit'?12:32))
+  }
+  require('node:child_process').execFileSync(process.execPath,[require.resolve('./orbit'),'events'],
+    {env:{...process.env,LOCALAPPDATA:dir}})
+  assert.deepEqual(fs.readdirSync(dir),['settings.json'])
 })
 test('commit forwards arguments and exit status without decorating redirected output',t=>{
   const cwd=path.dirname(setup(t,'{}'))
@@ -117,17 +120,6 @@ test('day and night odds per thousand',()=>{
     }
     assert.deepEqual([...counts.values()],[1,20,30,...(hour<5?[30,139]:[169]),180,150,120,100,80,60,50,30,10])
   }
-})
-test('independent 4-byte planets grow at milestones',t=>{
-  const dir = path.dirname(setup(t,'{}'))
-  const read = (grow=false)=>run.planet(grow,'first',dir)
-  assert.match(read(),/岩石/)
-  for(let i=1;i<=50;i++) {
-    const state=read(true)
-    assert.match(state,i<5?/探査基地/:i<15?/ドーム都市/:i<50?/軌道港/:/宇宙文明/)
-  }
-  assert.match(run.planet(false,'other',dir),/0 pushes/)
-  assert.equal(fs.statSync(path.join(dir,fs.readdirSync(dir).find(f=>f.endsWith('.bin')))).size,4)
 })
 test('all point-art scenes switch, shuffle without repeats, and restore',t=>{
   const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif"}}}')

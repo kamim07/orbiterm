@@ -21,7 +21,7 @@
 
 Windows Terminal 安定版（Microsoft Store 版）と Node.js 18 以上を使います。ダーク配色を想定しています。
 
-[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.2.1/orbiterm-0.2.1-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd preview` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
+[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.3.0/orbiterm-0.3.0-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd preview` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
 
 Git から使う場合は次の手順で準備します。
 
@@ -61,7 +61,7 @@ node orbit.js preview
 | `orbiterm next` / `orbiterm prev` | 次 / 前の背景 |
 | `orbiterm opacity 0.4` | 今の背景の不透明度だけを40%に変更 |
 | `orbiterm events` / `orbiterm demo 11` | 演出番号一覧 / ブラックホールを試す |
-| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出と記録を停止 / 再開 |
+| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出を停止 / 再開 |
 | `orbiterm quiet` | 静音設定を確認 |
 
 静音設定は端末を閉じても保持します。背景も止めるには `orbiterm focus` を使います。通常の Git やテスト実行には影響しません。
@@ -80,25 +80,33 @@ node orbit.js preview
 - `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。push の引数は Git に直接渡ります。
 - `list --json` でモード一覧、`status --json` で設定と復元データの有無を取得できます。`status --profile "名前"` は明示的に指定された値だけを表示します。継承中は `before` が空の場合があります。
 - `--settings "C:\path\to\settings.json"` で対象を変更できます。設定には `profiles.defaults` が必要です。設定の変更・照会では `--json` を付けると成功時は標準出力、エラー時は標準エラーにJSONを返します。
-- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出と図鑑・惑星の記録を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
 
-## commit の小さな星
+## Git でドット絵のアニメーションを再生する
 
-`orbiterm demo commit` で星だけを試せます。`orbiterm commit -m "メッセージ"` は実際に Git へコミットします。成功したら約0.18秒だけ星が光り、消えます。図鑑や惑星の記録は増えません。通常の `git commit` や Git フックに変更はありません。
-
-## push で宇宙図鑑を集める
+Windows Terminal の PowerShell 用です。展開先で一度だけ次のコマンドを実行し、新しいタブを開きます。
 
 ```powershell
-node orbit.js demo      # 全15種類をプレビュー。送信も記録もしません
-node orbit.js push      # 実際に git push を実行
-node orbit.js atlas     # 発見済みの天体と宇宙人
-node orbit.js planet    # 今のリポジトリの惑星と成長段階
-node orbit.js test      # node --test が成功すると隕石を撃破
+.\orbiterm.cmd auto on
 ```
 
-別のプロジェクトから使うときは、そのフォルダで `node C:\path\to\orbiterm\orbit.js push origin main` のように実行します。Orbiterm リポジトリ内で短く呼び出すには `git config --local alias.orbit "!node ./orbit.js push"` を一度実行し、以後は `git orbit` を使えます。
+いつもの `git commit` が成功すると小さな星が約0.72秒光り、`git push` が成功すると流れ星や宇宙人が約1.92秒現れます。クリックを通す透過ウィンドウに描画し、再生終了またはウィンドウ切り替えで閉じます。表示位置はターミナルのウィンドウ全体を基準とします。分割ペインを個別に追跡しません。
 
-ブランチやタグの更新に成功すると、端末の最下行を約0.7秒間、ランダムな天体や宇宙人が横切ります。新発見とレアな出会いは1行残ります。色と絵文字の表示は端末に依存します。
+| コマンド | 動作 |
+| --- | --- |
+| `orbiterm auto status` | PowerShell ごとの有効化状態を表示 |
+| `orbiterm auto off` | プロファイルに追加した部分を解除。新しいタブで反映 |
+| `orbiterm demo commit` | 星の演出だけを試す |
+| `orbiterm demo 7` | UFO が横切る演出だけを試す |
+| `orbiterm events` | 演出一覧 |
+| `orbiterm test` | Node.js のテストが成功すると隕石を撃破 |
+
+**仕組みと制限**
+
+- `auto on` は .NET Framework の C# コンパイラで描画プログラムをローカルに作成し、画像とともに `%LOCALAPPDATA%\Orbiterm` に配置します。Windows PowerShell と PowerShell 7 のユーザー用 Microsoft.PowerShell_profile.ps1 に読み込み部分を追加します。プロファイルを許可した環境で使ってください。アップデート時も `auto on` を実行します。
+- 直前のコマンドを PowerShell のセッション履歴から確認し、終了コードが0でプロンプトに戻ったときに再生します。プログラムには commit または push の種別だけを渡します。コマンドや操作結果をファイルに記録しません。旧版の図鑑・惑星ファイルは読み書きしません。
+- 自動検出は直接実行した単独の `git commit` と `git push` が対象です。パイプ、リダイレクト、複合コマンド、CI、`--dry-run`、`--quiet`、プロファイルを読み込まないシェルは対象外です。通常の push は更新なしで正常終了しても再生します。更新時だけ表示したい場合は `orbiterm push` を使えます。
+- Git のフック、エイリアス、実行ファイルは変更しません。背景はそのままループします。図鑑や惑星のカウント、操作ログ、常駐監視はありません。
 
 | 出会い | 確率 |
 | --- | --- |
@@ -113,11 +121,7 @@ node orbit.js test      # node --test が成功すると隕石を撃破
 | 宇宙人からのメッセージ | 3% |
 | 宇宙猫 | 現地時刻の0時以上5時未満のみ3% |
 
-15種類目の Bug hunter は `node orbit.js test` 専用です。Node.js の標準テストランナーを使い、引数は `node --test` に渡します。push やテストの演出は端末の最下行に表示します。背景の GIF は独立してループします。
-
-対話端末で演出付きの push が成功すると、更新された参照の数にかかわらず惑星が1回成長します。1回で探査基地、5回でドーム都市、15回で軌道港、50回で宇宙文明に到達します。共有 Git ディレクトリのパスから惑星を決め、パスのハッシュの先頭16桁をファイル名に使います。移動や別の場所へのクローンで新しい惑星になります。記録は `%LOCALAPPDATA%\Orbiterm` に惑星ごとに4バイトです。
-
-図鑑は `%LOCALAPPDATA%\Orbiterm\sky.bin` に発見フラグだけを2バイトで保存します。通常の `git push`、更新なし、失敗、削除のみ、`--dry-run`、CI、出力のリダイレクト時には演出も記録もありません。Git フックは変更しません。
+15種類目の Bug hunter はテスト成功時の演出です。演出画像は `python effects.py` で再生成できます。
 
 ## 軽量化
 
