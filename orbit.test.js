@@ -55,6 +55,21 @@ test('independent 4-byte planets grow at milestones',t=>{
   assert.match(run.planet(false,'other',dir),/0 pushes/)
   assert.equal(fs.statSync(path.join(dir,fs.readdirSync(dir).find(f=>f.endsWith('.bin')))).size,4)
 })
+test('dots skips redundant writes and repairs stale assets',t=>{
+  const file=setup(t,'{"profiles":{"defaults":{}}}')
+  run(file,'dots')
+  const defaults=JSON.parse(fs.readFileSync(file)).profiles.defaults
+  const asset=defaults.backgroundImage
+  assert.equal(defaults.backgroundImageOpacity,.65)
+  const epoch = new Date('2020-01-01')
+  for(const f of [asset,file]) fs.utimesSync(f,epoch,epoch)
+  run(file,'dots')
+  for(const f of [asset,file]) assert.equal(fs.statSync(f).mtimeMs,epoch.getTime())
+  const bytes=fs.readFileSync(asset)
+  fs.writeFileSync(asset,Buffer.alloc(bytes.length))
+  run(file,'dots')
+  assert.deepEqual(fs.readFileSync(asset),bytes)
+})
 test('lite stays below 1/20 of the standard GIF',t=>{
   const file=setup(t,'{"profiles":{"defaults":{}}}')
   run(file,'lite')

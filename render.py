@@ -134,7 +134,7 @@ def export(name='orbit.gif', width=480, colors=255, step=1):
         for i in range(0,120,step):
             rgb = sample(i)
             if not i and width==480:
-                rgb.resize((960,540),Image.Resampling.NEAREST).save('orbit.png')
+                rgb.resize((960,540),Image.Resampling.NEAREST).quantize(256).save('orbit.png',optimize=True)
             current = rgb.quantize(palette=palette,dither=Image.Dither.NONE)
             delta = ImageChops.difference(previous,current) if i else None
             rect = (delta.getbbox() or (0,0,1,1)) if i else (0,0,*size)

@@ -13,7 +13,7 @@ function read(text) {
 
 function run(file, mode, opacity) {
   const json = require('jsonc-parser')
-  if (!['drift','lite','focus','restore'].includes(mode)) throw Error('Choose drift, lite, focus or restore')
+  if (!['drift','dots','lite','focus','restore'].includes(mode)) throw Error('Choose drift, dots, lite, focus or restore')
   const dir = path.join(path.dirname(file),'Orbiterm')
   const backup = path.join(dir,'original.json')
   const original = fs.readFileSync(file,'utf8')
@@ -22,12 +22,14 @@ function run(file, mode, opacity) {
   if (mode === 'restore') {
     values = JSON.parse(fs.readFileSync(backup,'utf8'))
   } else {
-    const level = opacity === undefined ? (mode === 'focus' ? .26 : .46) : Number(opacity)
+    const level = opacity === undefined ? ({focus:.26,dots:.65}[mode] ?? .46) : Number(opacity)
     if (!(level >= 0 && level <= 1) || opacity === '') throw Error('Opacity must be 0 to 1')
     fs.mkdirSync(dir,{recursive:true})
-    const asset = {focus:'orbit.png',lite:'lite.gif',drift:'orbit.gif'}[mode]
+    const asset = {focus:'orbit.png',lite:'lite.gif',drift:'orbit.gif',dots:'dots.gif'}[mode]
     const target = path.join(dir,mode === 'drift' ? 'meteor-orbit.gif' : asset)
-    fs.copyFileSync(path.join(__dirname,asset),target)
+    const source = path.join(__dirname,asset)
+    if (!fs.existsSync(target) || fs.statSync(target).size !== fs.statSync(source).size ||
+        !fs.readFileSync(source).equals(fs.readFileSync(target))) fs.copyFileSync(source,target)
     if (!fs.existsSync(backup)) {
       const saved = Object.fromEntries(keys.map(k=>[k,defaults[k]]))
       fs.writeFileSync(backup,JSON.stringify(saved,null,2),{flag:'wx'})
@@ -43,6 +45,7 @@ function run(file, mode, opacity) {
     })
     text = json.applyEdits(text,edits)
   }
+  if (mode !== 'restore' && original===bom+text) return
   const result = read(text)
   if (keys.some(k=>result[k] !== values[k])) throw Error('Background verification failed')
   if (original !== fs.readFileSync(file,'utf8')) throw Error('Settings changed. Retry.')
@@ -125,18 +128,29 @@ async function fly(event, demo=false) {
 }
 
 // Only celebrate refs actually updated by Git. Never change the user's hooks.
-const updated = (status,stdout,args) => status===0 && /^[ *+]\t/m.test(stdout)
-  && !args.some(a=>a==='--dry-run'||/^-[^-]*n/.test(a)||a==='--porcelain')
+const eligible = args => !args.some(a=>a==='--dry-run'||/^-[^-]*n/.test(a)||a==='--porcelain')
+const hasUpdate = text => /^[ *+]\t/m.test(text)
 function push(args) {
-  const {status,stdout,error} = require('node:child_process').spawnSync(
-    'git',['push','--porcelain',...args],{stdio:['inherit','pipe','inherit'],encoding:'utf8'})
-  if (error) console.error(error.message)
-  process.exitCode = status ?? 1
-  process.stdout.write(stdout || '')
-  if (process.stdout.isTTY && !process.env.CI && updated(status,stdout,args)) {
+  const watch = process.stdout.isTTY && !process.env.CI && eligible(args)
+  const git = require('node:child_process').spawn('git',['push','--porcelain',...args],
+    {stdio:['inherit',watch?'pipe':'inherit','inherit']})
+  let changed = false, tail = ''
+  if (watch) {
+    git.stdout.on('data',chunk=>{
+      if (changed) return
+      const text = tail + chunk.toString('latin1')
+      changed = hasUpdate(text)
+      tail = text.slice(-2)
+    })
+    git.stdout.pipe(process.stdout,{end:false})
+  }
+  git.on('error',error=>console.error(error.message))
+  git.on('close',status=>{
+    process.exitCode = status ?? 1
+    if (status!==0 || !changed) return
     try { console.log(planet(true)) } catch { console.error('Orbiterm: planet unavailable') }
     fly(draw())
-  }
+  })
 }
 function test(args) {
   const result = require('node:child_process').spawnSync(process.execPath,['--test',...args],{stdio:'inherit'})
@@ -146,7 +160,7 @@ function test(args) {
 
 module.exports = run
 module.exports.draw = draw
-module.exports.updated = updated
+module.exports.updated = (status,text,args)=>status===0 && eligible(args) && hasUpdate(text)
 module.exports.atlas = atlas
 module.exports.planet = planet
 if (require.main === module) {
@@ -159,7 +173,7 @@ if (require.main === module) {
   else if (mode === 'atlas') console.log(atlas().join('\n'))
   else if (mode === 'demo') sky.reduce((seq,event)=>seq.then(()=>fly(event,true)),Promise.resolve())
   else if (!mode || mode === 'preview') {
-    console.log('node orbit.js drift [0-1] | lite | focus [0-1] | restore | preview | demo | atlas | planet | test | push [args]')
+    console.log('node orbit.js drift [0-1] | dots | lite | focus [0-1] | restore | preview | demo | atlas | planet | test | push [args]')
     if (mode) require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
   } else {
     try {
