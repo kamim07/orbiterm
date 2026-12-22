@@ -16,8 +16,10 @@ sealed class Overlay : Form {
     readonly Bitmap strip;
     readonly IntPtr terminal;
     readonly Stopwatch clock = new Stopwatch();
-    readonly Timer timer = new Timer {Interval=40};
-    int frame;
+    readonly Timer timer = new Timer {Interval=20};
+    readonly string effect;
+    int frame, lastPainted = -1, paints;
+    bool completed;
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams {
         get {
@@ -27,21 +29,26 @@ sealed class Overlay : Form {
         }
     }
 
-    Overlay(IntPtr window, Bitmap image) {
+    Overlay(IntPtr window, Bitmap image, string key) {
         terminal=window;
         strip=image;
+        effect=key;
         AutoScaleMode=AutoScaleMode.None;
         FormBorderStyle=FormBorderStyle.None;
         ShowInTaskbar=false;
+        TopMost=true;
         DoubleBuffered=true;
         StartPosition=FormStartPosition.Manual;
         BackColor=TransparencyKey=Color.Magenta;
-        Opacity=.86;
         if (!PositionLayer()) throw new InvalidOperationException();
         timer.Tick += delegate {
-            int next=(int)(clock.ElapsedMilliseconds/60);
-            if (next>=strip.Height/72 || !PositionLayer()) { Close(); return; }
-            if (frame!=next) { frame=next; Invalidate(); }
+            int next=(int)(clock.ElapsedMilliseconds*(strip.Height/72)/(effect=="commit"?720:1920));
+            if (next>=strip.Height/72) { completed=paints>=strip.Height/72/3; Close(); return; }
+            if (GetForegroundWindow()!=terminal) { Close(); return; }
+            if (frame==next) return;
+            frame=next;
+            if (!PositionLayer()) { Close(); return; }
+            Invalidate();
         };
         Shown += delegate { clock.Start(); timer.Start(); };
         FormClosed += delegate { timer.Dispose(); };
@@ -52,9 +59,17 @@ sealed class Overlay : Form {
         Point origin=Point.Empty;
         if (GetForegroundWindow()!=terminal || !GetClientRect(terminal,out area)
             || !ClientToScreen(terminal,ref origin) || area.Width<340 || area.Height<220) return false;
-        int scale=Math.Min(4,Math.Max(1,(area.Width+270)/550));
-        int x=origin.X+area.Width*76/100-72*scale;
-        int y=origin.Y+Math.Max(48,area.Height*30/100-36*scale);
+        int scale=Math.Min(4,Math.Min((area.Height-56)/72,Math.Max(1,(area.Width+270)/550)));
+        double t=(double)frame/(strip.Height/72-1);
+        bool sweep=effect!="commit" && effect!="10" && effect!="14";
+        double track=sweep ? 1-t : effect=="commit" ? .26 : effect=="10" ? .53 : .68;
+        double alt=sweep ? .22+.36*t+.045*Math.Sin(t*2*Math.PI) : .35;
+        int x=origin.X+(int)Math.Round((area.Width-144*scale)*track);
+        int y=origin.Y+Math.Min(area.Height-72*scale,Math.Max(48,(int)(area.Height*alt)-36*scale));
+        // Keep text legible without sampling the screen or touching terminal settings.
+        double a=Math.Max(0,Math.Min(1,(track-.18)/.55));
+        double opacity=effect=="commit" ? .46 : .24+.62*a*a*(3-2*a);
+        if (Math.Abs(Opacity-opacity)>.003) Opacity=opacity;
         var target=new Rectangle(x,y,144*scale,72*scale);
         if (Bounds!=target) Bounds=target;
         return true;
@@ -63,6 +78,7 @@ sealed class Overlay : Form {
         e.Graphics.InterpolationMode=InterpolationMode.NearestNeighbor;
         e.Graphics.PixelOffsetMode=PixelOffsetMode.Half;
         e.Graphics.DrawImage(strip,ClientRectangle,0,frame*72,144,72,GraphicsUnit.Pixel);
+        if (lastPainted!=frame) { lastPainted=frame; paints++; }
     }
     [STAThread]
     static int Main(string[] args) {
@@ -73,7 +89,7 @@ sealed class Overlay : Form {
             uint id;
             GetWindowThreadProcessId(window,out id);
             using(var owner=Process.GetProcessById((int)id)) {
-                if (!owner.ProcessName.Equals("WindowsTerminal",StringComparison.OrdinalIgnoreCase)) return 0;
+                if (!owner.ProcessName.Equals("WindowsTerminal",StringComparison.OrdinalIgnoreCase)) return 2;
             }
             string key=args[0];
             if (key=="push") {
@@ -86,8 +102,10 @@ sealed class Overlay : Form {
             int index;
             if (key!="commit" && (!int.TryParse(key,out index) || index<0 || index>14)) return 1;
             using(var image=new Bitmap(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"effects",key+".png")))
-            using(var overlay=new Overlay(window,image)) Application.Run(overlay);
-            return 0;
+            using(var overlay=new Overlay(window,image,key)) {
+                Application.Run(overlay);
+                return overlay.completed ? 0 : 3;
+            }
         } catch (Exception) { return 1; }
     }
 }

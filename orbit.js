@@ -155,7 +155,14 @@ function test(args) {
   if (!process.exitCode && interactive) show(sky[14])
 }
 
+function demoEvents(key) {
+  if (key===undefined) return sky
+  if (key==='commit') return ['commit']
+  if (key==='push') return [sky[6]]
+  return [sky[Number(key)-1]]
+}
 module.exports = run
+module.exports.demoEvents = demoEvents
 module.exports.draw = draw
 module.exports.updated = (status,text,args)=>status===0 && eligible(args) && hasUpdate(text)
 if (require.main === module) {
@@ -175,12 +182,11 @@ if (require.main === module) {
   }
   else if (mode==='events') console.log(sky.map(([, ,icon,name],i)=>String(i+1).padStart(2)+'  '+icon+'  '+name).join('\n'))
   else if (mode==='demo') {
-    const events = !args.length ? sky : [args[0]==='commit'?'commit':sky[Number(args[0])-1]]
-    if (!events[0]) {console.error('demo [1-15|commit]');process.exitCode=1}
-    else events.reduce((chain,event)=>chain.then(async()=>{
-      if (!show(event)) throw Error('Open Windows Terminal and run orbiterm auto on to prepare the effects.')
-      if (events.length>1) await new Promise(resolve=>setTimeout(resolve,2200))
-    }),Promise.resolve()).catch(error=>{console.error(error.message);process.exitCode=1})
+    const keys=args.filter(arg=>arg!=='--blocks')
+    const events=demoEvents(keys[0])
+    if (!events[0] || keys.length>1) {console.error('demo [1-15|commit|push] [--blocks]');process.exitCode=1}
+    else require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks'))
+      .catch(error=>{console.error(error.message);process.exitCode=1})
   }
   else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
     if (mode==='preview') require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
@@ -192,7 +198,7 @@ if (require.main === module) {
       '  Scenes    '+modes.join('  '),
       '  Adjust    next  prev  random  opacity <0-1>  restore',
       '  Inspect   status  list  preview  help',
-      '  Events    events  demo [1-15|commit]  auto [on|off|status]  quiet [on|off]',
+      '  Events    events  demo [1-15|commit|push] [--blocks]  auto [on|off|status]  quiet [on|off]',
       '  Run       commit [git args]  push [git args]  test [node test args]','',
       '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
     ].join('\n'))

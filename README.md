@@ -21,7 +21,7 @@
 
 Windows Terminal 安定版（Microsoft Store 版）と Node.js 18 以上を使います。ダーク配色を想定しています。
 
-[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.3.0/orbiterm-0.3.0-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd preview` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
+[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.4.0/orbiterm-0.4.0-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd demo push` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
 
 Git から使う場合は次の手順で準備します。
 
@@ -29,10 +29,25 @@ Git から使う場合は次の手順で準備します。
 git clone https://github.com/kamim07/orbiterm.git
 cd orbiterm
 npm.cmd ci --ignore-scripts
-node orbit.js preview
+node orbit.js demo push
 ```
 
-ブラウザで不透明度を調整し、表示されたコマンドを実行してください。プレビューだけならダウンロード後に `preview.html` を直接開けます。
+## ターミナルで演出を試す
+
+`demo push` では、UFO が約2秒かけて画面を右から左へ横切ります。Git の送信や背景設定の変更はありません。ブラウザも開きません。
+
+```powershell
+.\orbiterm.cmd demo push
+.\orbiterm.cmd demo commit
+.\orbiterm.cmd events
+.\orbiterm.cmd demo 11
+```
+
+デモ中だけ端末の画面が切り替わり、終了時または Ctrl+C で元の表示に戻ります。[Windows Terminal 1.22 以降](https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-23-release/) では SIXEL で画像を描画します。何も見えない場合は `.\orbiterm.cmd demo push --blocks` でカラーのブロック文字を使えます。出力をファイルやパイプに渡すと再生できません。
+
+## 背景を設定する
+
+`.\orbiterm.cmd classic` で宇宙飛行士を表示します。背景をブラウザで見比べたい場合だけ `.\orbiterm.cmd preview` を使います。
 
 | コマンド | 動作 |
 | --- | --- |
@@ -97,11 +112,15 @@ Windows Terminal の PowerShell 用です。展開先で一度だけ次のコマ
 | `orbiterm auto status` | PowerShell ごとの有効化状態を表示 |
 | `orbiterm auto off` | プロファイルに追加した部分を解除。新しいタブで反映 |
 | `orbiterm demo commit` | 星の演出だけを試す |
+| `orbiterm demo push` | 実際の送信なしで UFO の演出を試す（demo 7 と同じ） |
+| `orbiterm demo push --blocks` | ブロック文字で UFO を再生 |
 | `orbiterm demo 7` | UFO が横切る演出だけを試す |
 | `orbiterm events` | 演出一覧 |
 | `orbiterm test` | Node.js のテストが成功すると隕石を撃破 |
 
 **仕組みと制限**
+
+`demo` は端末内で直接再生します。通常の Git 操作では、入力を続けられるように前面の Windows Terminal にだけ演出を重ねます。演出中もコマンド出力はそのまま読めます。
 
 - `auto on` は .NET Framework の C# コンパイラで描画プログラムをローカルに作成し、画像とともに `%LOCALAPPDATA%\Orbiterm` に配置します。Windows PowerShell と PowerShell 7 のユーザー用 Microsoft.PowerShell_profile.ps1 に読み込み部分を追加します。プロファイルを許可した環境で使ってください。アップデート時も `auto on` を実行します。
 - 直前のコマンドを PowerShell のセッション履歴から確認し、終了コードが0でプロンプトに戻ったときに再生します。プログラムには commit または push の種別だけを渡します。コマンドや操作結果をファイルに記録しません。旧版の図鑑・惑星ファイルは読み書きしません。

@@ -3,6 +3,69 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 const run = require('./orbit')
+test('push demo selects the same UFO as demo 7 and never runs Git',()=>{
+  assert.deepEqual(run.demoEvents('commit'),['commit'])
+  assert.deepEqual(run.demoEvents('push'),run.demoEvents('7'))
+  assert.equal(run.demoEvents('push')[0][3],'Visitor')
+  assert.equal(run.demoEvents().length,15)
+})
+const terminal=require('./terminal')
+test('demo runs in the terminal without a browser or child processes',()=>{
+  const code=[
+    "const cp=require('node:child_process')",
+    "for (const k of ['spawn','spawnSync','execFile','execFileSync','exec','execSync']) cp[k]=()=>{throw Error('Unexpected child process')}",
+    "Object.assign(process.stdout,{isTTY:true,columns:110,rows:30})",
+    "process.env.WT_SESSION='terminal-test'",
+    "process.argv=['node','orbit.js','demo','push']",
+    "require('node:module').runMain(require.resolve('./orbit'))"
+  ].join(';')
+  const output=require('node:child_process').execFileSync(process.execPath,['-e',code],{cwd:__dirname,encoding:'utf8'})
+  assert.ok(output.startsWith(terminal.enter))
+  assert.equal(output.split('\x1bP0;1;0q').length-1,48)
+  assert.ok(output.endsWith(terminal.leave))
+})
+test('terminal state is restored on interrupt, error and narrow screens',async()=>{
+  const output=[]
+  const out={isTTY:true,columns:80,rows:25,write(chunk){
+    output.push(chunk)
+    if(chunk.includes('\x1b[2J'))process.emit('SIGINT')
+    return true
+  }}
+  await terminal.demo(['commit'],true,out)
+  assert.equal(output.at(-1),terminal.leave)
+  out.columns=10
+  await assert.rejects(terminal.demo([6],true,out),/enlarge/)
+  assert.equal(output.at(-1),terminal.leave)
+  await assert.rejects(terminal.demo([6],true,{isTTY:false}),/interactive/)
+})
+test('all animation frames preserve the indexed dots in SIXEL output',()=>{
+  for(const id of ['commit',...Array.from({length:15},(_,i)=>i)]){
+    const sprite=terminal.load(id)
+    for(let f=0;f<sprite.frames;f++){
+      const data=terminal.sixel(sprite,f,1)
+      const decoded=Buffer.alloc(144*72)
+      let y=0
+      const body=data.split('"1;1;144;72')[1].slice(0,-2)
+      for (const band of body.split('-')){
+        for (const plane of band.split('$#').slice(1)){
+          const [,idx,rgb,row]=plane.match(/^(\d+)(?:;2;(\d+;\d+;\d+))?(.*)$/)
+          if(rgb) assert.equal(rgb,sprite.palette[idx].map(n=>Math.round(n*100/255)).join(';'))
+          const expanded=row.replace(/!(\d+)(.)/g,(_,count,ch)=>ch.repeat(Number(count)))
+          for(let x=0;x<expanded.length;x++){
+            const bits=expanded.charCodeAt(x)-63
+            for(let bit=0;bit<6;bit++) if(bits&(1<<bit)) decoded[(y+bit)*144+x]=Number(idx)
+          }
+        }
+        y+=6
+      }
+      for(let r=0;r<72;r++){
+        const offset=(f*72+r)*145+1
+        assert.ok(decoded.subarray(r*144,r*144+144).equals(sprite.pixels.subarray(offset,offset+144)),id+'/'+f)
+      }
+    }
+  }
+  assert.match(terminal.paint(terminal.load(6),24,80,25,false),/[▀▄]/)
+})
 test('next, prev and opacity preserve the original image and other fields',t=>{
   const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif","font":{"size":14}}}}')
   assert.equal(run(file,'next'),'classic')
@@ -72,7 +135,7 @@ test('sprite strips are complete and no history files are created',t=>{
   for(const key of ['commit',...Array.from({length:15},(_,i)=>i)]){
     const png=fs.readFileSync(path.join(__dirname,'effects',key+'.png'))
     assert.equal(png.readUInt32BE(16),144)
-    assert.equal(png.readUInt32BE(20),72*(key==='commit'?12:32))
+    assert.equal(png.readUInt32BE(20),72*(key==='commit'?12:48))
   }
   require('node:child_process').execFileSync(process.execPath,[require.resolve('./orbit'),'events'],
     {env:{...process.env,LOCALAPPDATA:dir}})
