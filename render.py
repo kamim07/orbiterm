@@ -1,7 +1,7 @@
 """Rebuild the original looping pixel scene with Python and Pillow."""
 import math as m
 import random
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, GifImagePlugin, ImageChops
 
 rng = random.Random(42)
 W, H = 480, 270
@@ -84,7 +84,8 @@ def frame(t):
     im = sky.copy()
     d = ImageDraw.Draw(im)
     for i,(x,y,p) in enumerate(stars):
-        k = (0.15+0.85*(x/W)**2)*(0.72+0.28*m.sin(t*2+p))
+        shimmer = m.sin(t*2+p) if x>310 and 50<y<175 else m.sin(p)
+        k = (0.15+0.85*(x/W)**2)*(0.72+0.28*shimmer)
         c = (9+int(100*k),15+int(119*k),29+int(134*k))
         d.point((x,y),c)
         if i%13==0 and x>245:
@@ -107,9 +108,23 @@ def frame(t):
     suit = pilot(t)
     im.paste(suit,(x-30,y-30),suit)
     encounter(im,round(t/m.tau*120),x,y)
-    return im.resize((960,540),Image.Resampling.NEAREST)
+    return im
 
 if __name__ == '__main__':
-    frames = [frame(i*m.tau/120) for i in range(120)]
-    frames[0].save('orbit.png')
-    frames[0].save('orbit.gif',save_all=True,append_images=frames[1:],duration=120,loop=0,disposal=1)
+    # Keep just the previous indexed frame. Only encode the changed rectangle.
+    palette = frame(62*m.tau/120).quantize(255)
+    with open('orbit.gif','wb') as out:
+        out.writelines(GifImagePlugin.getheader(palette,info={'loop':0})[0])
+        for i in range(120):
+            rgb = frame(i*m.tau/120)
+            if not i:
+                rgb.resize((960,540),Image.Resampling.NEAREST).save('orbit.png')
+            current = rgb.quantize(palette=palette,dither=Image.Dither.NONE)
+            delta = ImageChops.difference(previous,current) if i else None
+            rect = (delta.getbbox() or (0,0,1,1)) if i else (0,0,W,H)
+            tile = current.crop(rect)
+            if i:
+                tile.paste(255,mask=delta.crop(rect).point([255]+[0]*255,'L'))
+            out.writelines(GifImagePlugin.getdata(tile,offset=rect[:2],duration=120,disposal=1,transparency=255))
+            previous = current
+        out.write(b';')
