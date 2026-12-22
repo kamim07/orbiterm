@@ -1,12 +1,14 @@
 # Orbiterm
 
-宇宙飛行士や宇宙猫と一緒にコードを書くための Windows Terminal 背景ツール。
+**コードを書く横で、小さな宇宙飛行士が星空を漂います。**
+
+Windows Terminal 用の軽量な動く背景です。文字が並ぶ左側は暗く、右側には星と小さな相棒を。
 
 ![初代の宇宙飛行士と環のある惑星](classic.gif)
 
-入力が始まる左側の星を暗くし、宇宙飛行士の動きを右側に寄せました。右上に流れ星が現れたら、宇宙飛行士の手元に注目してみてください。
+右上に流れ星が見えたら、宇宙飛行士の手元に注目してみてください。
 
-約14秒で一周する GIF です。背景の描画は Windows Terminal に任せるため、常駐プロセスやキー入力の監視はありません。以前のバージョンを使っている場合は、`git pull` のあとに `node orbit.js classic` で新しい背景を試せます。
+背景は Windows Terminal が再生する GIF です。常駐アプリもキー入力の監視もありません。
 
 ## キャラクターを選ぶ
 
@@ -17,37 +19,38 @@
 
 [Releases](https://github.com/kamim07/orbiterm/releases/latest) から好きな画像だけをダウンロードして、端末の背景に直接指定することもできます。
 
-## まずは試す
+## まずは星空にしてみる
 
-Windows Terminal 安定版（Microsoft Store 版）と Node.js 18 以上を使います。ダーク配色を想定しています。
-
-[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.4.0/orbiterm-0.4.0-windows.zip) を展開し、フォルダ内で `.\orbiterm.cmd demo push` を実行します。依存ライブラリを同梱しているため npm の操作は不要です。以下の `node orbit.js` はすべて `.\orbiterm.cmd` でも実行できます。
-
-Git から使う場合は次の手順で準備します。
+Windows Terminal と Node.js 18 以上を用意し、[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.4.0/orbiterm-0.4.0-windows.zip) を展開します。フォルダ内で PowerShell を開き、次のコマンドを実行してください。
 
 ```powershell
-git clone https://github.com/kamim07/orbiterm.git
-cd orbiterm
-npm.cmd ci --ignore-scripts
-node orbit.js demo push
+.\orbiterm.cmd classic
 ```
 
-## ターミナルで演出を試す
+元の背景に戻すには `.\orbiterm.cmd restore` を使います。下の `node orbit.js` はすべて `.\orbiterm.cmd` に置き換えられます。
 
-`demo push` では、UFO が約2秒かけて画面を右から左へ横切ります。Git の送信や背景設定の変更はありません。ブラウザも開きません。
+## 星空に、ちょっとした遊びを
+
+作業がひと区切りついたとき、いつもと違う何かが星空を横切ることがあります。何に出会えるかは、そのときのお楽しみ。
 
 ```powershell
-.\orbiterm.cmd demo push
-.\orbiterm.cmd demo commit
-.\orbiterm.cmd events
-.\orbiterm.cmd demo 11
+.\orbiterm.cmd auto on
 ```
 
-デモ中だけ端末の画面が切り替わり、終了時または Ctrl+C で元の表示に戻ります。[Windows Terminal 1.22 以降](https://devblogs.microsoft.com/commandline/windows-terminal-preview-1-23-release/) では SIXEL で画像を描画します。何も見えない場合は `.\orbiterm.cmd demo push --blocks` でカラーのブロック文字を使えます。出力をファイルやパイプに渡すと再生できません。
+新しい PowerShell タブを開くと、Git 操作に合わせた演出が有効になります。解除は `.\orbiterm.cmd auto off` を実行して新しいタブを開くだけです。
 
-## 背景を設定する
+<details>
+<summary>設定の変更点と、演出だけを試す方法</summary>
 
-`.\orbiterm.cmd classic` で宇宙飛行士を表示します。背景をブラウザで見比べたい場合だけ `.\orbiterm.cmd preview` を使います。
+`auto on` は Windows PowerShell と PowerShell 7 のユーザープロファイルに読み込み処理を追加し、描画プログラムと画像を `%LOCALAPPDATA%\Orbiterm` に配置します。更新時も同じコマンドを実行してください。
+
+直前の操作を PowerShell のセッション履歴で確認します。Orbiterm は操作ログを保存せず、Git フックも変更しません。
+
+`.\orbiterm.cmd demo push` で、送信せずに端末内で演出を試せます。終了時または Ctrl+C で元の画面に戻ります。表示されない場合は `--blocks` を追加してください。
+
+</details>
+
+## 背景を選ぶ
 
 | コマンド | 動作 |
 | --- | --- |
@@ -75,8 +78,7 @@ node orbit.js demo push
 | `orbiterm list` / `orbiterm status` | 背景一覧 / 現在の設定 |
 | `orbiterm next` / `orbiterm prev` | 次 / 前の背景 |
 | `orbiterm opacity 0.4` | 今の背景の不透明度だけを40%に変更 |
-| `orbiterm events` / `orbiterm demo 11` | 演出番号一覧 / ブラックホールを試す |
-| `orbiterm quiet on` / `orbiterm quiet off` | commit・push・test の演出を停止 / 再開 |
+| `orbiterm quiet on` / `orbiterm quiet off` | 自動演出を停止 / 再開 |
 | `orbiterm quiet` | 静音設定を確認 |
 
 静音設定は端末を閉じても保持します。背景も止めるには `orbiterm focus` を使います。通常の Git やテスト実行には影響しません。
@@ -92,55 +94,10 @@ node orbit.js demo push
 .\orbiterm.cmd restore --profile "Windows PowerShell"
 ```
 
-- `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。push の引数は Git に直接渡ります。
+- `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。
 - `list --json` でモード一覧、`status --json` で設定と復元データの有無を取得できます。`status --profile "名前"` は明示的に指定された値だけを表示します。継承中は `before` が空の場合があります。
 - `--settings "C:\path\to\settings.json"` で対象を変更できます。設定には `profiles.defaults` が必要です。設定の変更・照会では `--json` を付けると成功時は標準出力、エラー時は標準エラーにJSONを返します。
-- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する commit・push・test の演出を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
-
-## Git でドット絵のアニメーションを再生する
-
-Windows Terminal の PowerShell 用です。展開先で一度だけ次のコマンドを実行し、新しいタブを開きます。
-
-```powershell
-.\orbiterm.cmd auto on
-```
-
-いつもの `git commit` が成功すると小さな星が約0.72秒光り、`git push` が成功すると流れ星や宇宙人が約1.92秒現れます。クリックを通す透過ウィンドウに描画し、再生終了またはウィンドウ切り替えで閉じます。表示位置はターミナルのウィンドウ全体を基準とします。分割ペインを個別に追跡しません。
-
-| コマンド | 動作 |
-| --- | --- |
-| `orbiterm auto status` | PowerShell ごとの有効化状態を表示 |
-| `orbiterm auto off` | プロファイルに追加した部分を解除。新しいタブで反映 |
-| `orbiterm demo commit` | 星の演出だけを試す |
-| `orbiterm demo push` | 実際の送信なしで UFO の演出を試す（demo 7 と同じ） |
-| `orbiterm demo push --blocks` | ブロック文字で UFO を再生 |
-| `orbiterm demo 7` | UFO が横切る演出だけを試す |
-| `orbiterm events` | 演出一覧 |
-| `orbiterm test` | Node.js のテストが成功すると隕石を撃破 |
-
-**仕組みと制限**
-
-`demo` は端末内で直接再生します。通常の Git 操作では、入力を続けられるように前面の Windows Terminal にだけ演出を重ねます。演出中もコマンド出力はそのまま読めます。
-
-- `auto on` は .NET Framework の C# コンパイラで描画プログラムをローカルに作成し、画像とともに `%LOCALAPPDATA%\Orbiterm` に配置します。Windows PowerShell と PowerShell 7 のユーザー用 Microsoft.PowerShell_profile.ps1 に読み込み部分を追加します。プロファイルを許可した環境で使ってください。アップデート時も `auto on` を実行します。
-- 直前のコマンドを PowerShell のセッション履歴から確認し、終了コードが0でプロンプトに戻ったときに再生します。プログラムには commit または push の種別だけを渡します。コマンドや操作結果をファイルに記録しません。旧版の図鑑・惑星ファイルは読み書きしません。
-- 自動検出は直接実行した単独の `git commit` と `git push` が対象です。パイプ、リダイレクト、複合コマンド、CI、`--dry-run`、`--quiet`、プロファイルを読み込まないシェルは対象外です。通常の push は更新なしで正常終了しても再生します。更新時だけ表示したい場合は `orbiterm push` を使えます。
-- Git のフック、エイリアス、実行ファイルは変更しません。背景はそのままループします。図鑑や惑星のカウント、操作ログ、常駐監視はありません。
-
-| 出会い | 確率 |
-| --- | --- |
-| 水色・紫・緑・青の流れ星 | 16.9%（深夜13.9%）・18%・15%・12% |
-| 赤い隕石・双子星 | 10%・8% |
-| 宇宙人 | 6% |
-| 金色の隕石 | 5% |
-| ピクセル宇宙人 | 3% |
-| 王冠をつけた宇宙人 | 1% |
-| ブラックホール | 0.1% |
-| UFOの大群 | 2% |
-| 宇宙人からのメッセージ | 3% |
-| 宇宙猫 | 現地時刻の0時以上5時未満のみ3% |
-
-15種類目の Bug hunter はテスト成功時の演出です。演出画像は `python effects.py` で再生成できます。
+- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する 自動演出を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
 
 ## 軽量化
 
@@ -148,7 +105,7 @@ Dots は [Kurage Aquarium](https://github.com/Hosi121/kurage-aquarium) の点描
 
 同梱のファイルは Classic が225,353バイト、Dots が148,597バイト、Smooth が221,843バイト、Drift が83,523バイト、Lite が2,833バイト、Focus が11,141バイトです。キャラクター3種は各約103〜131 KiBで、Dots と同じ解像度と再生時間です。Lite は星の瞬きとケーブルの動きを省き、600ミリ秒ごとに更新します。拡大すると粗く見えます。ファイル容量と再生時のメモリ使用量は比例しません。
 
-同じ設定と画像をもう一度適用した場合は書き込みを省きます。push の出力はまとめて保持せず、そのまま端末に送ります。
+同じ設定と画像をもう一度適用した場合は書き込みを省きます。
 
 ## 設定と復元
 
@@ -157,5 +114,12 @@ Windows Terminal の設定画面を閉じてから実行してください。対
 画像パス、不透明度、配置、拡大方法の4項目を同じ階層の `Orbiterm/original.json` に初回のみ保存し、画像もこのフォルダにコピーします。個別のプロファイルには GUID（ない場合は名前）に基づく別のバックアップを使います。復元時はこの4項目を戻し、対応する保存済み JSON を削除します。元の画像は元の場所に残してください。JSONC の編集で周囲の空白が変わることがあります。
 
 ## 開発
+
+```powershell
+git clone https://github.com/kamim07/orbiterm.git
+cd orbiterm
+npm.cmd ci --ignore-scripts
+node orbit.js help
+```
 
 `node --test` で一時ファイルを使って切り替えと復元を検証できます。Python と Pillow（制作時は 13.0.0）で `python dots.py` を実行すると点描の5種類を、`python render.py` で残りの画像を生成できます。配布用の Dots、Drift、Lite には追加で Gifsicle 1.100 の `-O3 --careful` を適用しています。例として `gifsicle -O3 --careful -b dots.gif orbit.gif lite.gif` を使えます。背景を利用するだけならこれらのツールは不要です。
