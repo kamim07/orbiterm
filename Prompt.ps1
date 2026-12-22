@@ -76,11 +76,13 @@ function global:prompt {
                 }
             }
         }
+        # A syntax error never runs, so $? keeps the previous command's value.
+        $syntax = $err -is [Management.Automation.ParseException]
         # Failed native commands add no error record, so an already seen record means stay silent.
-        if (!$ok -and $err -and ![object]::ReferenceEquals($err,$global:OrbitermLastError) -and
+        if ((!$ok -or $syntax) -and $err -and ![object]::ReferenceEquals($err,$global:OrbitermLastError) -and
             $env:ORBITERM_QUIET -ne '1' -and ![IO.File]::Exists("$env:LOCALAPPDATA\Orbiterm\quiet")) {
             $entry = Get-History -Count 1 -ErrorAction Stop
-            if ($entry -and $entry.CommandLine -notmatch 'SilentlyContinue') {
+            if ($syntax -or ($entry -and $entry.CommandLine -notmatch 'SilentlyContinue')) {
                 $hint = Get-OrbitermHint $err
                 if ($hint) {
                     Write-Host "`n /\_/\   $($hint[0])" -ForegroundColor Cyan
