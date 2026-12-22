@@ -6,9 +6,7 @@ const {once} = require('node:events')
 const {setTimeout: delay} = require('node:timers/promises')
 
 const W=144, H=72, stride=W+1
-const at=(row,col)=>'\x1b['+row+';'+col+'H'
-const enter='\x1b[?1049h\x1b[?25l'
-const leave='\x1b[0m\x1b[?25h\x1b[?1049l'
+const at=(row,col)=>'\x1b8'+(row>1?'\x1b['+(row-1)+'B':'')+'\x1b['+col+'G'
 
 // effects.py emits unfiltered 8-bit palette PNGs with transparent index zero.
 function load(id) {
@@ -29,41 +27,6 @@ function load(id) {
   if(pixels.length!==frames*H*stride) throw Error('Incomplete sprite')
   for(let p=0;p<pixels.length;p+=stride) if(pixels[p]) throw Error('Unexpected PNG filter')
   return {id,pixels,palette,frames,ms:id==='commit'?60:40}
-}
-
-function sixel(sprite,frame,scale) {
-  const {pixels,palette}=sprite
-  const width=W*scale, height=H*scale
-  let text='\x1bP0;1;0q"1;1;'+width+';'+height
-  const defined=new Set()
-  for(let y=0;y<height;y+=6) {
-    const planes=new Map()
-    for(let bit=0;bit<6;bit++) {
-      const row=(frame*H+Math.floor((y+bit)/scale))*stride+1
-      for(let x=0;x<W;x++) {
-        const c=pixels[row+x]
-        if(!c) continue
-        if(!planes.has(c)) planes.set(c,new Uint8Array(W))
-        planes.get(c)[x]|=1<<bit
-      }
-    }
-    for(const [c,line] of planes) {
-      text+='$#'+c
-      if(!defined.has(c)) {
-        text+=';2;'+palette[c].map(n=>Math.round(n*100/255)).join(';')
-        defined.add(c)
-      }
-      for(let i=0,j;i<W;i=j) {
-        j=i+1
-        while(j<W && line[i]===line[j]) j++
-        if(j===W && !line[i]) break
-        const n=(j-i)*scale, ch=String.fromCharCode(63+line[i])
-        text+=n>3?'!'+n+ch:ch.repeat(n)
-      }
-    }
-    if(y+6<height) text+='-'
-  }
-  return text+'\x1b\\'
 }
 
 // A half-block encodes two independently colored pixels on non-SIXEL terminals.
@@ -92,40 +55,37 @@ function blocks(sprite,frame,cols,rows) {
   return s+'\x1b[0m'
 }
 
-function paint(sprite,i,cols,rows,graphics) {
-  if(cols<16 || rows<6) throw Error('Please enlarge the terminal to at least 16 × 6.')
-  const scale=Math.min(4,Math.floor(cols*8/W),Math.floor((rows-2)*16/H),Math.max(1,Math.round(cols/50)))
-  let image
-  if(graphics && scale>=1) {
-    const t=i/(sprite.frames-1)
-    const track=sprite.id==='commit' ? .26 : sprite.id===10 ? .53 : sprite.id===14 ? .68 : 1-t
-    const col=1+Math.round(Math.max(0,cols-Math.ceil(W*scale/8)-1)*track)
-    const row=1+Math.floor((rows-Math.ceil(H*scale/16))*.44)
-    image=at(row,col)+sixel(sprite,i,scale)
-  } else image=blocks(sprite,i,cols,rows)
-  return '\x1b[?2026h\x1b[H\x1b[2J'+image+'\x1b[?2026l'
-}
-
-async function demo(ids, useBlocks=false, out=process.stdout) {
+async function demo(ids,useBlocks=false,out=process.stdout,play=require('./auto').play) {
   if(!out.isTTY) throw Error('Run the demo in an interactive terminal without redirection.')
-  const graphics=!!process.env.WT_SESSION && !useBlocks
-  let stop=false
+  let stop=false,clear=''
   const interrupt=()=>{stop=true}
+  const {columns:cols,rows:height}=out
+  const rows=Math.min(8,Math.max(2,Math.floor(height/3)))
   process.on('SIGINT',interrupt)
   try {
-    out.write(enter)
     for(const id of ids) {
       if(stop) break
-      const sprite=load(id), start=performance.now()
+      if(!useBlocks) {
+        try { if(await play(id,true)) continue } catch { /* no local compiler */ }
+        useBlocks=true
+      }
+      if(cols<16 || height<6) throw Error('Please enlarge the terminal to at least 16 × 6.')
+      const sprite=load(id)
+      if(!clear) {
+        // Reserve only new lines below the command, then save their origin.
+        out.write('\r\n'.repeat(rows-1)+'\x1b['+(rows-1)+'F\x1b7\x1b[?25l')
+        clear='\x1b8\x1b[2K'+('\x1b[1E\x1b[2K').repeat(rows-1)+'\x1b8'
+      }
+      const start=performance.now()
       for(let i=0;i<sprite.frames && !stop;i++) {
-        const output=paint(sprite,i,out.columns,out.rows,graphics)
-        if(!out.write(output)) await once(out,'drain')
+        if(cols!==out.columns || height!==out.rows) return
+        if(!out.write(clear+blocks(sprite,i,cols,rows)+'\x1b8')) await once(out,'drain')
         await delay(Math.max(0,start+(i+1)*sprite.ms-performance.now()))
       }
     }
   } finally {
     process.off('SIGINT',interrupt)
-    out.write(leave)
+    if(clear) out.write((cols===out.columns && height===out.rows?clear:'\r\n')+'\x1b[0m\x1b[?25h')
   }
 }
-module.exports={load,sixel,paint,demo,enter,leave}
+module.exports={demo}

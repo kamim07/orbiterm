@@ -68,10 +68,14 @@ function configure(action='status') {
   if(action==='off') fs.rmSync(prompt,{force:true})
   if(action!=='status') console.log('Orbiterm auto '+action+' · Open a new Windows Terminal tab')
 }
-function play(id) {
+function play(id,wait=false) {
   if(process.platform!=='win32' || !process.env.WT_SESSION) return false
   if(!fs.existsSync(exe)) build()
   const child=spawn(exe,[String(id)],{cwd:home,stdio:'ignore'})
+  if(wait) return new Promise(resolve=>{
+    child.once('error',()=>resolve(false))
+    child.once('exit',code=>resolve(code===0 || code===3))
+  })
   child.on('error',()=>{})
   child.unref()
   return true
