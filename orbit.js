@@ -167,7 +167,8 @@ module.exports.draw = draw
 module.exports.updated = (status,text,args)=>status===0 && eligible(args) && hasUpdate(text)
 if (require.main === module) {
   const [mode,...args] = process.argv.slice(2)
-  if (mode === 'push') push(process.argv.slice(3))
+  if (['--version','-v','version'].includes(mode)) console.log(require('./package.json').version)
+  else if (mode === 'push') push(process.argv.slice(3))
   else if (mode === 'commit') commit(args)
   else if (mode === 'test') test(process.argv.slice(3))
   else if (mode==='auto') {
@@ -185,19 +186,20 @@ if (require.main === module) {
     const keys=args.filter(arg=>arg!=='--blocks')
     const events=demoEvents(keys[0])
     if (!events[0] || keys.length>1) {console.error('demo [1-15|commit|push] [--blocks]');process.exitCode=1}
-    else require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks'))
-      .catch(error=>{console.error(error.message);process.exitCode=1})
+    else try { require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks')) }
+    catch(error){console.error(error.message);process.exitCode=1}
   }
   else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
     if (mode==='preview') require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
     else console.log([
       'Orbiterm  /  Windows Terminal','',
+      '  orbiterm classic                Start with the astronaut',
       '  orbiterm cat 0.45               Apply a scene at 45% opacity',
       '  orbiterm focus --profile Work   Target one profile',
       '  orbiterm restore                Restore the original background','',
       '  Scenes    '+modes.join('  '),
       '  Adjust    next  prev  random  opacity <0-1>  restore',
-      '  Inspect   status  list  preview  help',
+      '  Inspect   status  list  preview  help  --version',
       '  Events    events  demo [1-15|commit|push] [--blocks]  auto [on|off|status]  quiet [on|off]',
       '  Run       commit [git args]  push [git args]  test [node test args]','',
       '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
@@ -212,6 +214,8 @@ if (require.main === module) {
       else {
         const file = values.settings ? path.resolve(values.settings) : path.join(process.env.LOCALAPPDATA,
           'Packages','Microsoft.WindowsTerminal_8wekyb3d8bbwe','LocalState','settings.json')
+        if (!fs.existsSync(file)) throw Error('Windows Terminal settings not found: '+file+
+          '. Open Windows Terminal first or specify --settings "path/to/settings.json".')
         const result = run(file,mode,positionals[0],values)
         if (typeof result==='string') console.log('Orbiterm · '+result+' · '+(values.profile||'defaults'))
         else if (mode==='status' && !values.json) console.log([

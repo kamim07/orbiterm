@@ -70,8 +70,9 @@ function configure(action='status') {
 }
 function play(id) {
   if(process.platform!=='win32' || !process.env.WT_SESSION) return false
-  if(!fs.existsSync(exe)) build()
-  const child=spawn(exe,[String(id)],{cwd:home,stdio:'ignore'})
+  const demo=Array.isArray(id)
+  if(!fs.existsSync(exe) || (demo && fs.statSync(path.join(__dirname,'Overlay.cs')).mtimeMs>fs.statSync(exe).mtimeMs)) build()
+  const child=spawn(exe,(demo?id:[id]).map(String),{cwd:home,stdio:'ignore',detached:true})
   child.on('error',()=>{})
   child.unref()
   return true
