@@ -105,7 +105,7 @@ Windows Terminal の設定画面を閉じて、次のコマンドを実行しま
 | `.\orbiterm.cmd list` / `.\orbiterm.cmd status` | 背景一覧 / 現在の設定 |
 | `.\orbiterm.cmd next` / `.\orbiterm.cmd prev` | 次 / 前の背景 |
 | `.\orbiterm.cmd opacity 0.4` | 今の背景の不透明度だけを40%に変更 |
-| `.\orbiterm.cmd quiet on` / `.\orbiterm.cmd quiet off` | 自動演出を停止 / 再開 |
+| `.\orbiterm.cmd quiet on` / `.\orbiterm.cmd quiet off` | 自動演出とエラー解説を停止 / 再開 |
 | `.\orbiterm.cmd quiet` | 静音設定を確認 |
 
 静音設定は端末を閉じても保持します。背景も止めるには `.\orbiterm.cmd focus` を使います。通常の Git やテスト実行には影響しません。
@@ -124,7 +124,25 @@ Windows Terminal の設定画面を閉じて、次のコマンドを実行しま
 - `--dry-run` は変更前後の4項目を表示し、画像やバックアップを含め書き込みを行いません。
 - `list --json` でモード一覧、`status --json` で設定と復元データの有無を取得できます。`status --profile "名前"` は明示的に指定された値だけを表示します。継承中は `before` が空の場合があります。
 - `--settings "C:\path\to\settings.json"` で対象を変更できます。設定には `profiles.defaults` が必要です。設定の変更・照会では `--json` を付けると成功時は標準出力、エラー時は標準エラーにJSONを返します。
-- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する 自動演出を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+- `$env:ORBITERM_QUIET = '1'` で、現在のシェルから実行する自動演出とエラー解説を止めます。解除は `Remove-Item Env:ORBITERM_QUIET` です。
+
+## エラーを猫が説明する
+
+`.\orbiterm.cmd auto on` を有効にした PowerShell では、よくあるエラーの直後に意味と直し方を日本語で表示します。
+
+```
+PS C:\dev> gti status
+（PowerShell のエラー文）
+
+ /\_/\   「gti」というコマンドが見つからないニャ
+( o.o )  直し方: つづりを確認。合っていればインストールと PATH を確認
+```
+
+- コマンドやファイルが見つからない、オプションの間違い、`&&` の使用、閉じ忘れ、権限不足など、内蔵の表にある PowerShell のエラーだけを説明します。表にないエラーでは何も表示しません。
+- 解説と一緒に、宇宙猫がバグに飛びかかる約2.9秒の演出が流れます。続けて失敗したときは、前回の演出から30秒たつまで文字だけです。演出だけ試すには `.\orbiterm.cmd demo error` を使います。
+- git や npm などの外部コマンドが出すエラーは対象外です。`prompt` からはエラー本文を読めないためです。
+- プロンプトに戻ったときに直前のエラーの種類を確認します。AI や通信は使わず、エラーの内容を送信も保存もしません。
+- 以前のバージョンから更新した場合は、もう一度 `.\orbiterm.cmd auto on` を実行して新しいタブを開きます。
 
 ## 更新と解除
 
@@ -164,4 +182,4 @@ npm.cmd ci --ignore-scripts
 node orbit.js help
 ```
 
-`node --test` で一時ファイルを使って切り替えと復元を検証できます。Python と Pillow（制作時は 13.0.0）で `python dots.py` を実行すると点描の5種類を、`python render.py` で残りの画像を生成できます。配布用の Dots、Drift、Lite には追加で Gifsicle 1.100 の `-O3 --careful` を適用しています。例として `gifsicle -O3 --careful -b dots.gif orbit.gif lite.gif` を使えます。背景を利用するだけならこれらのツールは不要です。
+`node --test` で一時ファイルを使って切り替えと復元を検証できます。Python と Pillow（制作時は 13.0.0）で `python dots.py` を実行すると点描の5種類を、`python render.py` で残りの画像を生成できます。エラー時の演出は NumPy も入れて `python pounce.py` で生成します。配布用の Dots、Drift、Lite には追加で Gifsicle 1.100 の `-O3 --careful` を適用しています。例として `gifsicle -O3 --careful -b dots.gif orbit.gif lite.gif` を使えます。背景を利用するだけならこれらのツールは不要です。

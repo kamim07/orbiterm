@@ -31,7 +31,7 @@ function build() {
   fs.mkdirSync(path.join(home,'effects'),{recursive:true})
   execFileSync(compiler,['/nologo','/optimize+','/target:winexe','/out:'+temp,
     '/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',path.join(__dirname,'Overlay.cs')],{windowsHide:true})
-  for(const name of ['commit',...Array.from({length:15},(_,i)=>i)])
+  for(const name of ['commit','error',...Array.from({length:15},(_,i)=>i)])
     fs.copyFileSync(path.join(__dirname,'effects',name+'.png'),path.join(home,'effects',name+'.png'))
   fs.renameSync(temp,exe)
 }
@@ -71,11 +71,11 @@ function configure(action='status') {
 function play(id) {
   if(process.platform!=='win32' || !process.env.WT_SESSION) return false
   const demo=Array.isArray(id)
-  if(!fs.existsSync(exe) || (demo && fs.statSync(path.join(__dirname,'Overlay.cs')).mtimeMs>fs.statSync(exe).mtimeMs)) build()
+  if(!fs.existsSync(exe) || !fs.existsSync(path.join(home,'effects','error.png')) || (demo && fs.statSync(path.join(__dirname,'Overlay.cs')).mtimeMs>fs.statSync(exe).mtimeMs)) build()
   const child=spawn(exe,(demo?id:[id]).map(String),{cwd:home,stdio:'ignore',detached:true})
   child.on('error',()=>{})
   child.unref()
   return true
 }
 
-module.exports={configure,play,editProfile}
+module.exports={configure,play,editProfile,build}

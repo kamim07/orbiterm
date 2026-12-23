@@ -2,14 +2,14 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const {inflateSync} = require('node:zlib')
-const W=144, H=72, stride=W+1
-// effects.py emits unfiltered 8-bit palette PNGs with transparent index zero.
+// effects.py and pounce.py emit unfiltered 8-bit palette PNGs with transparent index zero.
 function load(id) {
-  if(!/^(commit|[0-9]|1[0-4])$/.test(String(id))) throw Error('Unknown effect')
+  if(!/^(commit|error|[0-9]|1[0-4])$/.test(String(id))) throw Error('Unknown effect')
   const buf=fs.readFileSync(path.join(__dirname,'effects',id+'.png'))
-  const frames=id==='commit'?12:48
+  const [W,H,frames]=id==='error'?[250,140,95]:[144,72,id==='commit'?12:48]
+  const stride=W+1
   if(buf[24]!==8 || buf[25]!==3 || buf.readUInt32BE(16)!==W || buf.readUInt32BE(20)!==frames*H)
-    throw Error('Unexpected sprite format. Rebuild with effects.py.')
+    throw Error('Unexpected sprite format. Rebuild with effects.py or pounce.py.')
   const palette=[],parts=[]
   for(let p=8;p<buf.length;) {
     const size=buf.readUInt32BE(p), tag=buf.toString('ascii',p+4,p+8)
@@ -21,11 +21,12 @@ function load(id) {
   const pixels=inflateSync(Buffer.concat(parts),{maxOutputLength:frames*H*stride})
   if(pixels.length!==frames*H*stride) throw Error('Incomplete sprite')
   for(let p=0;p<pixels.length;p+=stride) if(pixels[p]) throw Error('Unexpected PNG filter')
-  return {id,pixels,palette,frames,ms:id==='commit'?60:40}
+  return {pixels,palette,W,H,frames}
 }
 
 // A half-block encodes two independently colored pixels on non-SIXEL terminals.
-function blocks({frames,pixels,palette},cols,rows) {
+function blocks({pixels,palette,W,H,frames},cols,rows) {
+  const stride=W+1
   const step=Math.max(Math.ceil(H/(2*rows)),Math.ceil(W/(cols-1)))
   let s=''
   for(let y=0;y<H;y+=step*2) {
