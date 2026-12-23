@@ -1,8 +1,8 @@
 {
   "name": "orbiterm",
   "private": true,
-  "version": "0.4.2",
+  "version": "0.4.3",
   "scripts": { "test": "node --test" },
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=18.3.0" },
   "dependencies": { "jsonc-parser": "3.3.1" }
 }

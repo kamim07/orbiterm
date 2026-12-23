@@ -222,3 +222,15 @@ test('reject malformed settings and invalid opacity',t=>{
     assert.equal(fs.readFileSync(file,'utf8'),source)
   }
 })
+
+test('version needs no settings and missing settings show a recovery command',()=>{
+  const cli=(...args)=>require('node:child_process').spawnSync(process.execPath,[require.resolve('./orbit'),...args],{encoding:'utf8'})
+  for(const flag of ['--version','-v','version']){
+    const result=cli(flag)
+    assert.equal(result.status,0)
+    assert.equal(result.stdout.trim(),require('./package.json').version)
+  }
+  const missing=cli('status','--settings',path.join(__filename,'missing.json'),'--json')
+  assert.equal(missing.status,1)
+  assert.match(JSON.parse(missing.stderr).error,/--settings/)
+})
