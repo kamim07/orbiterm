@@ -68,14 +68,11 @@ function configure(action='status') {
   if(action==='off') fs.rmSync(prompt,{force:true})
   if(action!=='status') console.log('Orbiterm auto '+action+' · Open a new Windows Terminal tab')
 }
-function play(id,wait=false) {
+function play(id) {
   if(process.platform!=='win32' || !process.env.WT_SESSION) return false
-  if(!fs.existsSync(exe)) build()
-  const child=spawn(exe,[String(id)],{cwd:home,stdio:'ignore'})
-  if(wait) return new Promise(resolve=>{
-    child.once('error',()=>resolve(false))
-    child.once('exit',code=>resolve(code===0 || code===3))
-  })
+  const demo=Array.isArray(id)
+  if(!fs.existsSync(exe) || (demo && fs.statSync(path.join(__dirname,'Overlay.cs')).mtimeMs>fs.statSync(exe).mtimeMs)) build()
+  const child=spawn(exe,(demo?id:[id]).map(String),{cwd:home,stdio:'ignore',detached:true})
   child.on('error',()=>{})
   child.unref()
   return true

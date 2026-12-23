@@ -84,28 +84,31 @@ sealed class Overlay : Form {
     static int Main(string[] args) {
         try {
             SetProcessDPIAware();
-            if (args.Length!=1) return 1;
+            if (args.Length==0) return 1;
             var window=GetForegroundWindow();
             uint id;
             GetWindowThreadProcessId(window,out id);
             using(var owner=Process.GetProcessById((int)id)) {
                 if (!owner.ProcessName.Equals("WindowsTerminal",StringComparison.OrdinalIgnoreCase)) return 2;
             }
-            string key=args[0];
-            if (key=="push") {
-                int n=new Random().Next(1000);
-                int[] odds={220,400,550,670,770,850,910,960,990,1000};
-                int pick=n<1 ? 10 : n<21 ? 11 : n<51 ? 13 : n<81 && DateTime.Now.Hour<5 ? 12 :
-                    Array.FindIndex(odds,limit=>n<limit);
-                key=pick.ToString();
+            foreach (string arg in args) {
+                string key=arg;
+                if (key=="push") {
+                    int n=new Random().Next(1000);
+                    int[] odds={220,400,550,670,770,850,910,960,990,1000};
+                    int pick=n<1 ? 10 : n<21 ? 11 : n<51 ? 13 : n<81 && DateTime.Now.Hour<5 ? 12 :
+                        Array.FindIndex(odds,limit=>n<limit);
+                    key=pick.ToString();
+                }
+                int index;
+                if (key!="commit" && (!int.TryParse(key,out index) || index<0 || index>14)) return 1;
+                using(var image=new Bitmap(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"effects",key+".png")))
+                using(var overlay=new Overlay(window,image,key)) {
+                    Application.Run(overlay);
+                    if (!overlay.completed) return 3;
+                }
             }
-            int index;
-            if (key!="commit" && (!int.TryParse(key,out index) || index<0 || index>14)) return 1;
-            using(var image=new Bitmap(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"effects",key+".png")))
-            using(var overlay=new Overlay(window,image,key)) {
-                Application.Run(overlay);
-                return overlay.completed ? 0 : 3;
-            }
+            return 0;
         } catch (Exception) { return 1; }
     }
 }

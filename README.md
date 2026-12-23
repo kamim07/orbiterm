@@ -21,7 +21,7 @@ Windows Terminal 用の軽量な動く背景です。文字が並ぶ左側は暗
 
 ## まずは星空にしてみる
 
-Windows Terminal と Node.js 18 以上を用意し、[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.4.1/orbiterm-0.4.1-windows.zip) を展開します。フォルダ内で PowerShell を開き、次のコマンドを実行してください。
+Windows Terminal と Node.js 18 以上を用意し、[配布版 ZIP](https://github.com/kamim07/orbiterm/releases/download/v0.4.2/orbiterm-0.4.2-windows.zip) を展開します。フォルダ内で PowerShell を開き、次のコマンドを実行してください。
 
 ```powershell
 .\orbiterm.cmd classic
@@ -46,7 +46,7 @@ Windows Terminal と Node.js 18 以上を用意し、[配布版 ZIP](https://git
 
 直前の操作を PowerShell のセッション履歴で確認します。Orbiterm は操作ログを保存せず、Git フックも変更しません。
 
-`.\orbiterm.cmd demo push` で、送信せずに端末内で演出を試せます。Windows Terminal ではコマンドやログを残したまま、演出を重ねます。下の数行だけで再生するには `--blocks` を追加してください。
+`.\orbiterm.cmd demo push` で、送信せずに端末内で演出を試せます。Windows Terminal ではコマンドやログを残したまま、演出を重ねます。再生中も次のコマンドを入力できます。`--blocks` 指定時や透過表示を利用できない環境では、入力を妨げないよう静止画を1枚だけ出力します。
 
 </details>
 

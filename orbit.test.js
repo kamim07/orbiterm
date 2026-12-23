@@ -10,37 +10,27 @@ test('push demo selects the same UFO as demo 7 and never runs Git',()=>{
   assert.equal(run.demoEvents().length,15)
 })
 const terminal=require('./terminal')
-test('overlay demos leave the prompt, history and cursor untouched',async()=>{
-  const ids=[]
+test('one background launch for the entire demo, no terminal writes or waiting',()=>{
   const out={isTTY:true,write(){assert.fail('unexpected terminal write')}}
-  await terminal.demo([6,'commit'],false,out,async id=>{ids.push(id);return true})
-  assert.deepEqual(ids,[6,'commit'])
+  const calls=[]
+  const result=terminal.demo([6,'commit'],false,out,ids=>{calls.push(ids);return true})
+  assert.deepEqual(calls,[[6,'commit']])
+  assert.equal(result,undefined)
 })
-test('inline fallback only clears its own rows and restores cursor on interruption',async()=>{
+test('fallback prints one still without cursor movement, screen clearing or timers',()=>{
   for(const forced of [true,false]){
     const output=[]
     let attempts=0
-    const out={isTTY:true,columns:100,rows:24,write(chunk){
-      output.push(chunk)
-      if(/[▀▄]/.test(chunk)) process.emit('SIGINT')
-      return true
-    }}
-    await terminal.demo([6],forced,out,()=>{attempts++;return false})
+    const out={isTTY:true,columns:100,rows:30,write(chunk){output.push(chunk)}}
+    assert.equal(terminal.demo([6,7],forced,out,()=>{attempts++;return false}),undefined)
     assert.equal(attempts,forced?0:1)
-    const text=output.join('')
-    assert.match(text,/[▀▄]/)
-    assert.doesNotMatch(text,/\x1b\[(?:\?1049|\d*J|[\d;]*[HfA])/)
-    assert.ok(text.endsWith('\x1b[?25h'))
-    assert.ok(text.startsWith('\r\n'.repeat(7)+'\x1b[7F\x1b7'))
-    let row=0
-    for(const [,n,op] of text.split('\x1b7')[1].matchAll(/\x1b\[(\d+)([EBK])|\x1b8/g)){
-      if(op!=='K') row=op?row+Number(n):0
-      assert.ok(row>=0 && row<=7)
-    }
-    assert.equal(row,0)
+    assert.equal(output.length,1)
+    assert.match(output[0],/[▀▄]/)
+    assert.doesNotMatch(output[0].replace(/\x1b\[[0-9;]+m/g,''),/\x1b/)
+    assert.ok(output[0].endsWith('\n'))
   }
-  await assert.rejects(terminal.demo([6],true,{isTTY:true,columns:10,rows:24}),/enlarge/)
-  await assert.rejects(terminal.demo([6],true,{isTTY:false}),/interactive/)
+  assert.throws(()=>terminal.demo([6],true,{isTTY:true,columns:10,rows:24}),/enlarge/)
+  assert.throws(()=>terminal.demo([6],true,{isTTY:false}),/interactive/)
 })
 test('next, prev and opacity preserve the original image and other fields',t=>{
   const file=setup(t,'{"profiles":{"defaults":{"backgroundImage":"old.gif","font":{"size":14}}}}')

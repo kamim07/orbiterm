@@ -185,8 +185,8 @@ if (require.main === module) {
     const keys=args.filter(arg=>arg!=='--blocks')
     const events=demoEvents(keys[0])
     if (!events[0] || keys.length>1) {console.error('demo [1-15|commit|push] [--blocks]');process.exitCode=1}
-    else require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks'))
-      .catch(error=>{console.error(error.message);process.exitCode=1})
+    else try { require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks')) }
+    catch(error){console.error(error.message);process.exitCode=1}
   }
   else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
     if (mode==='preview') require('node:child_process').spawn('explorer.exe',[path.join(__dirname,'preview.html')],{stdio:'ignore',detached:true}).unref()
