@@ -5,6 +5,7 @@ const path = require('node:path')
 const run = require('./orbit')
 test('push demo selects the same UFO as demo 7 and never runs Git',()=>{
   assert.deepEqual(run.demoEvents('commit'),['commit'])
+  assert.deepEqual(run.demoEvents('error'),['error'])
   assert.deepEqual(run.demoEvents('push'),run.demoEvents('7'))
   assert.equal(run.demoEvents('push')[0][3],'Visitor')
   assert.equal(run.demoEvents().length,15)
@@ -29,6 +30,9 @@ test('fallback prints one still without cursor movement, screen clearing or time
     assert.doesNotMatch(output[0].replace(/\x1b\[[0-9;]+m/g,''),/\x1b/)
     assert.ok(output[0].endsWith('\n'))
   }
+  const still=[]
+  terminal.demo(['error'],true,{isTTY:true,columns:100,rows:30,write(chunk){still.push(chunk)}})
+  assert.match(still.join(''),/[▀▄]/)
   assert.throws(()=>terminal.demo([6],true,{isTTY:true,columns:10,rows:24}),/enlarge/)
   assert.throws(()=>terminal.demo([6],true,{isTTY:false}),/interactive/)
 })
@@ -120,6 +124,94 @@ test('hints explain known PowerShell errors and ignore others',{skip:process.pla
   assert.equal(lines.length,cases.length,out)
   cases.forEach(([code,text],i)=>assert.ok(lines[i].includes(text),code+' -> '+lines[i]))
 })
+// Compile a small helper with the C# compiler that ships with Windows.
+function compile(file,source) {
+  fs.writeFileSync(file+'.cs',source)
+  require('node:child_process').execFileSync(path.join(process.env.SystemRoot,'Microsoft.NET','Framework64','v4.0.30319','csc.exe'),
+    ['/nologo','/target:winexe','/out:'+file,'/reference:System.Drawing.dll','/reference:System.Windows.Forms.dll',file+'.cs'])
+}
+test('real 5.1 prompt explains failures and plays the pounce once',{skip:process.platform!=='win32',timeout:120000},t=>{
+  const {execFileSync}=require('node:child_process')
+  const dir=path.dirname(setup(t,'{}')), home=path.join(dir,'Orbiterm'), log=path.join(dir,'log.txt')
+  fs.mkdirSync(home)
+  fs.copyFileSync(path.join(__dirname,'Prompt.ps1'),path.join(home,'Prompt.ps1'))
+  // Stand in for the renderer and record which animation was requested.
+  compile(path.join(home,'Overlay.exe'),`class P { static void Main(string[] a) {
+    System.IO.File.AppendAllText(System.AppDomain.CurrentDomain.BaseDirectory+"played.txt",a[0]+"\\n"); } }`)
+  const git=(...args)=>execFileSync('git',args,{cwd:dir})
+  git('init','-b','main')
+  git('config','user.name','Test')
+  git('config','user.email','test@example.org')
+  const cases=[
+    ['git commit --allow-empty -m ok',null],
+    ['orbiterm-typo status','「orbiterm-typo」'],
+    ['',null],
+    // $? is still true here, from the marker before it.
+    ['echo a && echo b','&&'],
+    ['cmd /c exit 3',null],
+    ['Get-Item orbiterm-none -ErrorAction SilentlyContinue',null],
+    ['Set-Location orbiterm-none','ファイルかフォルダ'],
+    ["$env:ORBITERM_QUIET='1'; orbiterm-typo",null],
+  ]
+  const lines=['Remove-Module PSReadLine -ErrorAction SilentlyContinue',
+    `Start-Transcript -Path '${log}' | Out-Null`,`. '${path.join(home,'Prompt.ps1')}'`]
+  cases.forEach(([code],i)=>lines.push(`'@@'+${i}`,code))
+  lines.push("'@@end'",'Stop-Transcript | Out-Null','exit','')
+  fs.writeFileSync(path.join(dir,'input.txt'),lines.join('\r\n'))
+  fs.writeFileSync(path.join(dir,'run.cmd'),'@cd /d "%~dp0"\r\n@chcp 65001>nul\r\n@powershell -NoLogo -NoProfile -ExecutionPolicy Bypass < input.txt\r\n')
+  // A new console keeps standard output unredirected, as in a terminal.
+  const env={...process.env,LOCALAPPDATA:dir,WT_SESSION:'test'}
+  delete env.CI
+  delete env.ORBITERM_QUIET
+  execFileSync('powershell.exe',['-NoProfile','-Command',`Start-Process -Wait -WindowStyle Hidden '${path.join(dir,'run.cmd')}'`],{env,timeout:90000})
+  const text=fs.readFileSync(log,'utf8')
+  cases.forEach(([code,hint],i)=>{
+    const part=text.split(new RegExp('^@@'+i+'\\r?$','m'))[1]?.split(/^@@(?:\d|end)\r?$/m)[0]
+    assert.ok(part!==undefined,text)
+    if(hint) assert.ok(part.includes('( o.o )') && part.includes(hint),code+'\n'+text)
+    else assert.ok(!part.includes('( o.o )'),code+'\n'+text)
+  })
+  assert.deepEqual(fs.readFileSync(path.join(home,'played.txt'),'utf8').trim().split('\n').sort(),['commit','error'])
+})
+// This opens a window for three seconds, so keep it off developers' desktops.
+test('overlay plays the pounce over a terminal-sized window',{skip:process.platform!=='win32'||!process.env.CI,timeout:120000},t=>{
+  const {execFileSync,spawnSync}=require('node:child_process')
+  const dir=path.dirname(setup(t,'{}'))
+  execFileSync(process.execPath,['-e',"require('./auto').build()"],{cwd:__dirname,env:{...process.env,LOCALAPPDATA:dir}})
+  const shots=process.env.ORBITERM_SHOTS||path.join(dir,'shots')
+  fs.mkdirSync(shots,{recursive:true})
+  // Overlay.exe only draws over a foreground process with this name.
+  const host=path.join(dir,'WindowsTerminal.exe')
+  compile(host,`using System; using System.Diagnostics; using System.Drawing; using System.IO; using System.Windows.Forms;
+    class Host : Form {
+      [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+      [STAThread] static int Main(string[] a) {
+        SetProcessDPIAware();
+        int code=99, shot=0; int[] at={300,1000,1200,1400,1600,2400};
+        var f=new Host {ClientSize=new Size(1000,640),BackColor=Color.FromArgb(12,12,12),StartPosition=FormStartPosition.Manual,Location=new Point(0,0),TopMost=true};
+        var clock=new Stopwatch(); Process p=null; var timer=new Timer {Interval=15};
+        timer.Tick += delegate {
+          if (p==null) { if (clock.ElapsedMilliseconds<700) return; p=Process.Start(new ProcessStartInfo(a[0],"error") {UseShellExecute=false}); clock.Restart(); return; }
+          if (shot<at.Length && clock.ElapsedMilliseconds>=at[shot]) {
+            using (var b=new Bitmap(1000,640)) using (var g=Graphics.FromImage(b)) {
+              g.CopyFromScreen(f.PointToScreen(Point.Empty),Point.Empty,b.Size); b.Save(Path.Combine(a[1],at[shot++]+".png")); } }
+          if (p.HasExited || clock.ElapsedMilliseconds>9000) { if (p.HasExited) code=p.ExitCode; f.Close(); }
+        };
+        f.Shown += delegate { f.Activate(); clock.Start(); timer.Start(); };
+        Application.Run(f); return code;
+      }
+    }`)
+  const result=spawnSync(host,[path.join(dir,'Orbiterm','Overlay.exe'),shots],{timeout:60000})
+  assert.equal(result.status,0,'overlay exit code '+result.status)
+  // Teal suit pixels must reach the screen, and no color key may leak.
+  const count=execFileSync('powershell.exe',['-NoProfile','-Command',`Add-Type -AssemblyName System.Drawing
+    $b=[Drawing.Bitmap]::new('${path.join(shots,'1000.png')}'); $teal=0; $key=0
+    for($y=0;$y -lt $b.Height;$y+=3){for($x=0;$x -lt $b.Width;$x+=3){$c=$b.GetPixel($x,$y)
+      if($c.B -gt 90 -and $c.G -gt 70 -and $c.R -lt 60){$teal++}; if($c.R -gt 200 -and $c.B -gt 200 -and $c.G -lt 60){$key++}}}
+    "$teal $key"`],{encoding:'utf8'}).trim().split(' ').map(Number)
+  assert.ok(count[0]>200,'teal samples '+count[0])
+  assert.equal(count[1],0)
+})
 test('sprite strips are complete and no history files are created',t=>{
   const dir=path.dirname(setup(t,'{}'))
   for(const key of ['commit',...Array.from({length:15},(_,i)=>i)]){
@@ -127,6 +219,8 @@ test('sprite strips are complete and no history files are created',t=>{
     assert.equal(png.readUInt32BE(16),144)
     assert.equal(png.readUInt32BE(20),72*(key==='commit'?12:48))
   }
+  const cat=fs.readFileSync(path.join(__dirname,'effects','error.png'))
+  assert.deepEqual([cat.readUInt32BE(16),cat.readUInt32BE(20)],[250,140*95])
   require('node:child_process').execFileSync(process.execPath,[require.resolve('./orbit'),'events'],
     {env:{...process.env,LOCALAPPDATA:dir}})
   assert.deepEqual(fs.readdirSync(dir),['settings.json'])

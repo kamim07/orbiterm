@@ -157,7 +157,7 @@ function test(args) {
 
 function demoEvents(key) {
   if (key===undefined) return sky
-  if (key==='commit') return ['commit']
+  if (['commit','error'].includes(key)) return [key]
   if (key==='push') return [sky[6]]
   return [sky[Number(key)-1]]
 }
@@ -185,8 +185,8 @@ if (require.main === module) {
   else if (mode==='demo') {
     const keys=args.filter(arg=>arg!=='--blocks')
     const events=demoEvents(keys[0])
-    if (!events[0] || keys.length>1) {console.error('demo [1-15|commit|push] [--blocks]');process.exitCode=1}
-    else try { require('./terminal').demo(events.map(e=>e==='commit'?'commit':sky.indexOf(e)),args.includes('--blocks')) }
+    if (!events[0] || keys.length>1) {console.error('demo [1-15|commit|push|error] [--blocks]');process.exitCode=1}
+    else try { require('./terminal').demo(events.map(e=>typeof e==='string'?e:sky.indexOf(e)),args.includes('--blocks')) }
     catch(error){console.error(error.message);process.exitCode=1}
   }
   else if (!mode || ['preview','help','--help','-h'].includes(mode)) {
@@ -200,7 +200,7 @@ if (require.main === module) {
       '  Scenes    '+modes.join('  '),
       '  Adjust    next  prev  random  opacity <0-1>  restore',
       '  Inspect   status  list  preview  help  --version',
-      '  Events    events  demo [1-15|commit|push] [--blocks]  auto [on|off|status]  quiet [on|off]',
+      '  Events    events  demo [1-15|commit|push|error] [--blocks]  auto [on|off|status]  quiet [on|off]',
       '  Run       commit [git args]  push [git args]  test [node test args]','',
       '  Settings  --profile <name|GUID>  --settings <file>  --dry-run  --json'
     ].join('\n'))

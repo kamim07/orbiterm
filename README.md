@@ -139,6 +139,7 @@ PS C:\dev> gti status
 ```
 
 - コマンドやファイルが見つからない、オプションの間違い、`&&` の使用、閉じ忘れ、権限不足など、内蔵の表にある PowerShell のエラーだけを説明します。表にないエラーでは何も表示しません。
+- 解説と一緒に、宇宙猫がバグに飛びかかる約2.9秒の演出が流れます。続けて失敗したときは、前回の演出から30秒たつまで文字だけです。演出だけ試すには `.\orbiterm.cmd demo error` を使います。
 - git や npm などの外部コマンドが出すエラーは対象外です。`prompt` からはエラー本文を読めないためです。
 - プロンプトに戻ったときに直前のエラーの種類を確認します。AI や通信は使わず、エラーの内容を送信も保存もしません。
 - 以前のバージョンから更新した場合は、もう一度 `.\orbiterm.cmd auto on` を実行して新しいタブを開きます。
@@ -181,4 +182,4 @@ npm.cmd ci --ignore-scripts
 node orbit.js help
 ```
 
-`node --test` で一時ファイルを使って切り替えと復元を検証できます。Python と Pillow（制作時は 13.0.0）で `python dots.py` を実行すると点描の5種類を、`python render.py` で残りの画像を生成できます。配布用の Dots、Drift、Lite には追加で Gifsicle 1.100 の `-O3 --careful` を適用しています。例として `gifsicle -O3 --careful -b dots.gif orbit.gif lite.gif` を使えます。背景を利用するだけならこれらのツールは不要です。
+`node --test` で一時ファイルを使って切り替えと復元を検証できます。Python と Pillow（制作時は 13.0.0）で `python dots.py` を実行すると点描の5種類を、`python render.py` で残りの画像を生成できます。エラー時の演出は NumPy も入れて `python pounce.py` で生成します。配布用の Dots、Drift、Lite には追加で Gifsicle 1.100 の `-O3 --careful` を適用しています。例として `gifsicle -O3 --careful -b dots.gif orbit.gif lite.gif` を使えます。背景を利用するだけならこれらのツールは不要です。

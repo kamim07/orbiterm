@@ -47,11 +47,25 @@ function Get-OrbitermHint($Record) {
     }
 }
 
+# Play one animation in its own short-lived process. Only the animation name is passed.
+function Start-OrbitermOverlay([string]$Name) {
+    $dir = [IO.Path]::Combine($env:LOCALAPPDATA,'Orbiterm')
+    if ([IO.File]::Exists("$dir\quiet") -or ![IO.File]::Exists("$dir\Prompt.ps1") -or ![IO.File]::Exists("$dir\Overlay.exe")) { return }
+    $start = [Diagnostics.ProcessStartInfo]::new()
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.WorkingDirectory = $dir
+    $start.FileName = "$dir\Overlay.exe"
+    $start.Arguments = $Name
+    [Diagnostics.Process]::Start($start).Dispose()
+}
+
 if (!$env:WT_SESSION -or $env:CI -or (Test-Path variable:global:OrbitermOriginalPrompt) -or
     $Host.Name -ne 'ConsoleHost' -or [Console]::IsOutputRedirected) { return }
 $global:OrbitermOriginalPrompt = $function:prompt
 $global:OrbitermLastId = 0
 $global:OrbitermLastError = $null
+$global:OrbitermLastPounce = [DateTime]::MinValue
 function global:prompt {
     $ok = $?
     $err = if ($global:Error.Count) { $global:Error[0] }
@@ -62,18 +76,7 @@ function global:prompt {
             if ($entry -and $entry.Id -ne $global:OrbitermLastId) {
                 $global:OrbitermLastId = $entry.Id
                 $action = Get-OrbitermAction $entry.CommandLine
-                if ($action) {
-                    $dir = [IO.Path]::Combine($env:LOCALAPPDATA,'Orbiterm')
-                    if (![IO.File]::Exists("$dir\quiet") -and [IO.File]::Exists("$dir\Prompt.ps1") -and [IO.File]::Exists("$dir\Overlay.exe")) {
-                        $start = [Diagnostics.ProcessStartInfo]::new()
-                        $start.UseShellExecute = $false
-                        $start.CreateNoWindow = $true
-                        $start.WorkingDirectory = $dir
-                        $start.FileName = "$dir\Overlay.exe"
-                        $start.Arguments = $action
-                        [Diagnostics.Process]::Start($start).Dispose()
-                    }
-                }
+                if ($action) { Start-OrbitermOverlay $action }
             }
         }
         # A syntax error never runs, so $? keeps the previous command's value.
@@ -87,6 +90,11 @@ function global:prompt {
                 if ($hint) {
                     Write-Host "`n /\_/\   $($hint[0])" -ForegroundColor Cyan
                     Write-Host "( o.o )  直し方: $($hint[1])`n" -ForegroundColor Yellow
+                    # Repeated mistakes get the text only.
+                    if (([DateTime]::UtcNow - $global:OrbitermLastPounce).TotalSeconds -ge 30) {
+                        $global:OrbitermLastPounce = [DateTime]::UtcNow
+                        Start-OrbitermOverlay 'error'
+                    }
                 }
             }
         }
